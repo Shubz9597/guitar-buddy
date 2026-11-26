@@ -42,6 +42,10 @@ export interface FxBlock {
   emulates?: string;
   confidence: Confidence;
   bypassed?: boolean;
+  /** Gateway/NeuralAmpModeler only: the .nam capture to load (a path once resolved; the researcher writes a library id). */
+  capture?: string;
+  /** Gateway/NeuralAmpModeler only: the cab IR .wav to load in the plugin's IR slot. */
+  ir?: string;
 }
 
 export interface Section {
@@ -195,6 +199,8 @@ function parseBlock(raw: unknown, path: string): FxBlock {
     emulates: optionalText(obj.emulates, `${path}.emulates`),
     confidence,
     bypassed: obj.bypassed === true,
+    ...(obj.capture !== undefined && { capture: text(obj.capture, `${path}.capture`) }),
+    ...(obj.ir !== undefined && { ir: text(obj.ir, `${path}.ir`) }),
   };
 }
 

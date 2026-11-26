@@ -1,6 +1,7 @@
 // Typed access to the desktop bridge from electron/preload.cjs. In a plain
 // browser (npm run dev) there is no bridge and the Tone screen says so.
 
+import type { RawLibrary } from "./library.ts";
 import type { ZaiPath } from "./research.ts";
 
 export interface SavedRecipe {
@@ -15,6 +16,12 @@ export interface ToneBridge {
   status(): Promise<{ hasKey: boolean; reaper: string | null }>;
   readPluginIni(): Promise<string>;
   readProbe(): Promise<string | null>;
+  /** The player's NAM captures and cab IRs (electron/library-scan.cjs). */
+  library: {
+    scan(): Promise<RawLibrary>;
+    /** Asks for a folder and adds it; returns the folder list. */
+    addFolder(): Promise<string[]>;
+  };
   zai(path: ZaiPath, body: unknown): Promise<unknown>;
   runScript(name: string, lua: string, reportFile: "last-build.txt" | "last-probe.txt"): Promise<{ script: string; report: string }>;
   saveDialog(defaultName: string, ext: "rpp" | "lua" | "json"): Promise<string | null>;

@@ -4,6 +4,7 @@ import { binarySwitches, paramUnits, parseProbe, unitKnobs, type CatalogPlugin }
 import { formatDuration, type HistoryEntry } from "./history.ts";
 import { forgetSaved, recipeId, recordingOf, showView, startJob, stopJob, useToneJobs, type ToneJob, type ToneView } from "./jobs.ts";
 import { Library, useNow } from "./Library.tsx";
+import { buildLibrary, type CaptureLibrary } from "./library.ts";
 import { findPlugin, parsePluginIni, PROBE_LIST } from "./plugins.ts";
 import { splitSavedId } from "./present.ts";
 import { buildParamProbeScript, buildReaperScript } from "./reaper-script.ts";
@@ -34,6 +35,7 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
   const [status, setStatus] = useState<{ hasKey: boolean; reaper: string | null }>();
   const [catalog, setCatalog] = useState<CatalogPlugin[] | null>();
   const [scanning, setScanning] = useState(false);
+  const [library, setLibrary] = useState<CaptureLibrary>();
   const [song, setSong] = useState<SongMatch>();
   // Bumping n remounts the picker with new starting text (example songs).
   const [seed, setSeed] = useState({ n: 0, text: "" });
@@ -50,10 +52,25 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
   const refreshSaved = useCallback(() => bridge.recipes.list().then(setSaved), [bridge]);
   const findSongs = useCallback(async (term: string) => parseSongSearch(await bridge.findSongs(term)), [bridge]);
 
+  const scanLibrary = useCallback(
+    () =>
+      bridge.library
+        .scan()
+        .then((raw) => setLibrary(buildLibrary(raw)))
+        .catch((error: unknown) => setNotice(`Could not read your capture folders: ${cleanError(error)}`)),
+    [bridge],
+  );
+
   useEffect(() => {
     void bridge.status().then(setStatus);
     void bridge.readProbe().then((json) => setCatalog(json ? parseProbe(json) : null));
-  }, [bridge]);
+    void scanLibrary();
+  }, [bridge, scanLibrary]);
+
+  const addLibraryFolder = async () => {
+    await bridge.library.addFolder();
+    await scanLibrary();
+  };
 
   // Reload the list on mount and whenever a search writes a recipe.
   useEffect(() => {
@@ -104,7 +121,7 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
     event.preventDefault();
     if (!song || !catalog) return;
     setRun(undefined);
-    startJob(bridge, song, catalog);
+    startJob(bridge, song, catalog, library);
     // The search runs on its own, so the box is free for the next song.
     resetPicker();
   };
@@ -150,7 +167,7 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
       }
       const lua = buildReaperScript(recipe, { newProject: action !== "add", saveAs });
       const { report } = await bridge.runScript(`Guitar Buddy - ${id}`, lua, "last-build.txt");
-      const warnings = report.split("\n").filter((l) => /MISSING|not found|not understood/.test(l)).length;
+      const warnings = report.split("\n").filter((l) => /MISSING|not found|not understood|not loaded/.test(l)).length;
       const parts = recipe.sections.length;
       const tracks = `${parts} track${parts === 1 ? "" : "s"}`;
       const message =
@@ -185,6 +202,15 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
           <button type="button" className="button" disabled={scanning} onClick={() => void scanPlugins()} title="Reads every setting of your guitar plugins through REAPER">
             <RefreshIcon />
             {catalog ? "Rescan" : "Scan plugins"}
+          </button>
+          <span className="chip" title={library?.folders.length ? `Captures and IRs from:\n${library.folders.join("\n")}` : "No capture folders yet"}>
+            <span className="dot" data-status={library ? (library.captures.length ? "live" : "error") : "starting"} />
+            <span className="chip__text">
+              {library ? `${library.captures.length} captures, ${library.irs.length} IRs` : "Reading captures…"}
+            </span>
+          </span>
+          <button type="button" className="button" onClick={() => void addLibraryFolder()} title="Add a folder with NAM captures (.nam) and cab IRs (.wav). Tones can then use them in Gateway.">
+            Add folder…
           </button>
         </div>
       </header>
@@ -276,7 +302,7 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
                   disabled={!ready}
                   onClick={() => {
                     stopJob(job.id);
-                    if (catalog) startJob(bridge, job.song, catalog, job.fix);
+                    if (catalog) startJob(bridge, job.song, catalog, library, job.fix);
                   }}
                 >
                   Try again
@@ -306,7 +332,7 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
               onFix={(note) => {
                 if (!catalog) return;
                 setRun(undefined);
-                startJob(bridge, recordingOf(recipe), catalog, { notes: [...(recipe.notes ?? []), note], previous: recipe });
+                startJob(bridge, recordingOf(recipe), catalog, library, { notes: [...(recipe.notes ?? []), note], previous: recipe });
                 window.scrollTo({ top: 0 });
               }}
             />

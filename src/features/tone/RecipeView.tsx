@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ToneBridge } from "./bridge.ts";
 import { paramKey } from "./catalog.ts";
 import { describeSource, groupParams, isOn, isOnOff, parseTuning, splitPartName, splitSentences, splitSuggestion } from "./present.ts";
+import { fileName } from "./library.ts";
 import type { Confidence, FxBlock, ToneRecipe } from "./recipe.ts";
 import { FactsCard, FixBox, MatchCard, ResearchLogCard } from "./Fidelity.tsx";
 import { Knob } from "./Knob.tsx";
@@ -273,6 +274,22 @@ function Block({
         </span>
       </div>
       {block.emulates && <p className="block__emulates">{block.emulates}</p>}
+      {(block.capture || block.ir) && (
+        <dl className="block__files">
+          {block.capture && (
+            <div title={block.capture}>
+              <dt>Capture</dt>
+              <dd>{fileName(block.capture)}</dd>
+            </div>
+          )}
+          {block.ir && (
+            <div title={block.ir}>
+              <dt>Cab IR</dt>
+              <dd>{fileName(block.ir)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
       {usesKnobScale && <p className="block__scale">Tone knobs are shown 0 to 10, as on the amp.</p>}
       {groups.length > 0 && (
         <div className="modules">

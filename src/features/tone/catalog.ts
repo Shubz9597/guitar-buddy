@@ -123,7 +123,10 @@ export const PLUGIN_NOTES: { match: RegExp; note: string }[] = [
   { match: /ReaComp|Kotelnikov/i, note: "Compressor. For a guitar 'squash' pedal (Dyna Comp, Ross) use fast attack, high ratio." },
   { match: /Re-Guitar/i, note: "Turns an electric into an acoustic-like sound." },
   { match: /AcouFiend/i, note: "Simulated amp feedback for endless sustain on held notes." },
-  { match: /NeuralAmpModeler|Gateway/i, note: "Loads captures (.nam) and IRs of real amps and pedals; the player must download and load them, so recommend specific captures in gaps instead of using it in chains." },
+  {
+    match: /NeuralAmpModeler|Gateway/i,
+    note: "Plays a NAM capture (.nam) of a real amp, pedal or full rig, with a cab IR slot. Input and Output in dB; Threshold is the noise gate; Bass/Middle/Treble are an EQ after the capture (5 = flat), not the amp's own tone stack. Gateway is the newer version of NeuralAmpModeler.",
+  },
 ];
 
 export const pluginNote = (fx: string) => PLUGIN_NOTES.find((n) => n.match.test(fx))?.note;

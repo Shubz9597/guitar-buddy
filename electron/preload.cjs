@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld("guitarBuddy", {
     status: () => ipcRenderer.invoke("tone:status"),
     readPluginIni: () => ipcRenderer.invoke("tone:read-plugin-ini"),
     readProbe: () => ipcRenderer.invoke("tone:read-probe"),
+    library: {
+      scan: () => ipcRenderer.invoke("tone:library-scan"),
+      addFolder: () => ipcRenderer.invoke("tone:library-add-folder"),
+    },
     zai: (apiPath, body) => ipcRenderer.invoke("tone:zai", apiPath, body),
     runScript: (name, lua, reportFile) => ipcRenderer.invoke("tone:run-script", name, lua, reportFile),
     saveDialog: (defaultName, ext) => ipcRenderer.invoke("tone:save-dialog", defaultName, ext),

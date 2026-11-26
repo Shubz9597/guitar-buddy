@@ -3,6 +3,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const { scanLibrary } = require("./library-scan.cjs");
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -32,6 +33,18 @@ const reaperDir = () => path.join(app.getPath("appData"), "REAPER");
 const scriptDir = () => path.join(reaperDir(), "Scripts", "GuitarBuddy");
 const recipeDir = () => path.join(app.getPath("userData"), "tone-recipes");
 const researchDir = () => path.join(app.getPath("userData"), "tone-research");
+// Folders holding the player's NAM captures and cab IRs, as {"folders": [...]}.
+const libraryConfig = () => path.join(app.getPath("userData"), "capture-folders.json");
+
+async function libraryFolders() {
+  try {
+    const { folders } = JSON.parse(await fsp.readFile(libraryConfig(), "utf8"));
+    if (Array.isArray(folders)) return folders.filter((f) => typeof f === "string");
+  } catch {
+    // No config yet: start with the usual NAM folder.
+  }
+  return [path.join(app.getPath("documents"), "NAM")];
+}
 const REPORTS = new Set(["last-build.txt", "last-probe.txt"]);
 const ZAI_PATHS = new Set(["/chat/completions", "/web_search"]);
 
@@ -87,6 +100,23 @@ const pickedPaths = new Set();
 
 function registerToneIpc() {
   ipcMain.handle("tone:status", () => ({ hasKey: zaiKey() !== "", reaper: findReaper() }));
+
+  ipcMain.handle("tone:library-scan", async () => scanLibrary(await libraryFolders()));
+
+  // Adds a folder of captures/IRs picked in a folder dialog; returns the new list.
+  ipcMain.handle("tone:library-add-folder", async (event) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Folder with NAM captures and cab IRs",
+      properties: ["openDirectory"],
+    });
+    const folders = await libraryFolders();
+    if (result.canceled || !result.filePaths[0]) return folders;
+    const picked = result.filePaths[0];
+    if (!folders.some((f) => f.toLowerCase() === picked.toLowerCase())) folders.push(picked);
+    await fsp.mkdir(path.dirname(libraryConfig()), { recursive: true });
+    await fsp.writeFile(libraryConfig(), JSON.stringify({ folders }, null, 2));
+    return folders;
+  });
 
   ipcMain.handle("tone:read-plugin-ini", () =>
     fsp.readFile(path.join(reaperDir(), "reaper-vstplugins64.ini"), "utf8"),

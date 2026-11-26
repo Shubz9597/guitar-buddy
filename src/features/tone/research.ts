@@ -5,6 +5,7 @@
 // it is valid, so whatever reaches REAPER names real params with real values.
 
 import { catalogPrompt, checkRecipe, type CatalogPlugin } from "./catalog.ts";
+import { libraryPrompt, resolveLibrary, type CaptureLibrary } from "./library.ts";
 import { htmlToText, pageExcerpt } from "./page-text.ts";
 import { FACT_TOPICS, parseRecipe, RecipeError, type FactTopic, type ToneRecipe } from "./recipe.ts";
 
@@ -62,6 +63,8 @@ export interface ResearchOptions {
   fixRounds?: number;
   /** Installed plugins outside the catalog that recipes may still use (e.g. ReaTune). */
   installedFx?: string[];
+  /** The player's NAM captures and cab IRs, which Gateway/NeuralAmpModeler blocks may load. */
+  library?: CaptureLibrary;
   /** The player's corrections to the previous recipe, oldest first. */
   notes?: string[];
   /** The recipe the notes are about. */
@@ -169,7 +172,28 @@ ${FACT_TOPICS.map((t) => `    "${t}": { "finding": "What the sources say about $
   "sources": ["URLs from your search results"]
 }`;
 
-function systemPrompt(catalog: CatalogPlugin[], installedFx: string[], limits: { searches: number; pages: number }): string {
+/**
+ * How loud the player's guitar reaches the interface: the Pacifica's bridge
+ * humbucker peaked at -17.6 dBFS (typical playing about -35 dBFS RMS) on a
+ * DI recording. Captures are made for a guitar peaking near -6 dBFS.
+ */
+export const PLAYER_PEAK_DBFS = -18;
+
+function captureRules(library: CaptureLibrary): string {
+  const boost = Math.round(-6 - PLAYER_PEAK_DBFS);
+  if (!library.captures.length) {
+    return `   - NeuralAmpModeler and Gateway need a capture file and the player has none yet, so do not put them in chains; recommend specific captures in "gaps".\n`;
+  }
+  return `   - The player owns the NAM captures and cab IRs listed at the end. A capture of the documented amp or pedal is closer than any amp-sim model: when one is listed, use it, in "VST3: Gateway (Atkinson Advanced Modeling, LLC)" (or NeuralAmpModeler if Gateway is not installed), with "capture": "<id>" on that block. Pick the capture whose settings and drive best match the record (drive is how distorted it is: about 0.1 clean, 0.4 classic rock crunch, 0.6 and up metal). If the documented amp is not among the captures, use an amp-sim plugin or the nearest capture of the same kind of amp, and list the real capture in "gaps".
+   - Amp-only captures need a cab: add "ir": "<id>" on the same block, choosing the IR of the documented speaker or cab (for example a Celestion Vintage 30 IR for a Marshall 4x12 with V30s). Full-rig captures already include the cab: no "ir". A pedal capture goes in its own Gateway block before the amp.
+   - The player's guitar reaches the interface quietly (peaks about ${PLAYER_PEAK_DBFS} dBFS; captures expect about -6 dBFS), so set Gateway "Input" to about +${boost} dB for driven sounds, and about +${Math.max(boost - 6, 0)} dB for cleans that must stay clean. Gateway's Bass/Middle/Treble are an EQ after the amp (5 = flat). Set Threshold (the gate) around -42 for tight high-gain rhythm.
+   - Captures and IRs the player owns are not gaps: only list gear in "gaps" that neither the plugins nor the captures cover.
+   - Example block: { "kind": "amp", "plugin": "VST3: Gateway (Atkinson Advanced Modeling, LLC)", "capture": "c12", "ir": "i3", "emulates": "...", "confidence": "likely", "params": [ { "name": "Input", "value": "${boost}.0" }, { "name": "Threshold", "value": "-42.0" }, { "name": "Treble", "value": "6.0" } ] }
+`;
+}
+
+function systemPrompt(catalog: CatalogPlugin[], installedFx: string[], limits: { searches: number; pages: number }, library?: CaptureLibrary): string {
+  const owned = library ? libraryPrompt(library) : "";
   const extra = installedFx.filter((fx) => !catalog.some((p) => p.fx === fx));
   const reading =
     limits.pages > 0
@@ -194,8 +218,7 @@ ${FACT_TOPICS.map((t) => `   - ${t}: ${FACT_HINTS[t]}`).join("\n")}
    - Amp-sim plugins hold pedals, amp, cab and effects in one: switch blocks on with their Active params and set amp and cab types that match. Use two amp-sim plugins in one chain only when one has its amp and cab switched off and is there for its pedals or effects.
    - Match gain staging to the record: many classic sounds are a clean amp with a pedal doing the dirt. Keep gain lower than you think; headphones and a humbucker add gain.
    - Allow for the Pacifica: for a single-coil record use the neck or middle single coil where it suits, or tame the humbucker with EQ; for a humbucker record use the bridge humbucker.
-   - NeuralAmpModeler and Gateway need a capture file the player has to load, so do not put them in chains; recommend specific captures in "gaps".
-6. Params: use param names exactly as listed. Write every value as a string the way the plugin displays it: one of the listed options for switches and menus, or a number inside the listed range for knobs (units optional, e.g. "-6.0", "1.2 kHz", "0.65"). Set the amp type, gain, tone stack and every block you switch on; leave the rest at default.
+${captureRules(library ?? { folders: [], captures: [], irs: [] })}6. Params: use param names exactly as listed. Write every value as a string the way the plugin displays it: one of the listed options for switches and menus, or a number inside the listed range for knobs (units optional, e.g. "-6.0", "1.2 kHz", "0.65"). Set the amp type, gain, tone stack and every block you switch on; leave the rest at default.
 7. "playing": who plays the part on the record and on what, then which Pacifica pickup, guitar volume and tone, and how to pick.
 8. "confidence" per block: "confirmed" when a source names that gear for this recording, "likely" for gear from the same era or tour, "guess" for an approximation by ear.
 9. "match": be honest. "close" only if every signature element is covered by a plugin that models the same kind of circuit; "partial" if the character is there but a signature element is a rough stand-in; "far" if the core sound (amp type, fuzz, a key effect) cannot really be made with the player's plugins.
@@ -207,7 +230,7 @@ ${RECIPE_SHAPE}
 
 The player's plugins, what they model, and their params (name: options, or min .. max):
 
-${catalogPrompt(catalog)}${extra.length ? `\n\nAlso installed (params unknown, use without params): ${extra.join(", ")}` : ""}`;
+${catalogPrompt(catalog)}${extra.length ? `\n\nAlso installed (params unknown, use without params): ${extra.join(", ")}` : ""}${owned ? `\n\nThe player's NAM captures and cab IRs (use the ids in "capture" and "ir"):\n${owned}` : ""}`;
 }
 
 /** The first message: the song, plus the player's corrections when there are any. */
@@ -283,12 +306,12 @@ export async function researchTone(
   post: ZaiPost,
   options: ResearchOptions = {},
 ): Promise<ResearchResult> {
-  const { model = DEFAULT_MODEL, searchTurns = 8, maxSearches = 10, fixRounds = 2, installedFx = [], onStep, signal, readPage, notes = [], previous } = options;
+  const { model = DEFAULT_MODEL, searchTurns = 8, maxSearches = 10, fixRounds = 2, installedFx = [], onStep, signal, readPage, notes = [], previous, library } = options;
   const maxPages = readPage ? (options.maxPages ?? 5) : 0;
   const trace = options.trace ?? emptyTrace(model, query);
   Object.assign(trace, { model, query }, notes.length ? { notes } : {});
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(catalog, installedFx, { searches: maxSearches, pages: maxPages }) },
+    { role: "system", content: systemPrompt(catalog, installedFx, { searches: maxSearches, pages: maxPages }, library) },
     { role: "user", content: userPrompt(query, notes, previous) },
   ];
   const tools = maxPages > 0 ? [SEARCH_TOOL, READ_TOOL] : [SEARCH_TOOL];
@@ -426,8 +449,10 @@ export async function researchTone(
         message = await investigate(4);
         continue;
       }
-      problems = [...checkFacts(recipe), ...checkRecipe(recipe, catalog, installedFx)];
-      if (problems.length === 0) return { recipe, searches, tokens };
+      // Library ids become file paths; unknown ids and missing cabs are problems to fix.
+      const files = resolveLibrary(recipe, library ?? { folders: [], captures: [], irs: [] });
+      problems = [...checkFacts(recipe), ...checkRecipe(recipe, catalog, installedFx), ...files.problems];
+      if (problems.length === 0) return { recipe: files.recipe, searches, tokens };
     } catch (error) {
       if (!(error instanceof RecipeError)) throw error;
       problems = [error.message];

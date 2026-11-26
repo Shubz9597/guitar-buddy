@@ -10,8 +10,11 @@
 // open REAPER with: reaper.exe -nonewinst "<script>.lua"
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseProbe } from "../src/features/tone/catalog.ts";
+import { buildLibrary, type CaptureLibrary, type RawLibrary } from "../src/features/tone/library.ts";
 import { findPlugin, parsePluginIni, PROBE_LIST } from "../src/features/tone/plugins.ts";
 import { parseRecipe, type ToneRecipe } from "../src/features/tone/recipe.ts";
 import { buildParamProbeScript, buildReaperScript, REPORT_DIR } from "../src/features/tone/reaper-script.ts";
@@ -29,6 +32,17 @@ function save(fileName: string, content: string) {
   const path = join(scriptDir, fileName);
   writeFileSync(path, content);
   console.log(`Wrote ${path}`);
+}
+
+// The same capture folders the app uses (%APPDATA%/Guitar Buddy/capture-folders.json).
+async function captureLibrary(): Promise<CaptureLibrary> {
+  const require = createRequire(import.meta.url);
+  const { scanLibrary } = require("../electron/library-scan.cjs") as { scanLibrary: (folders: string[]) => Promise<RawLibrary> };
+  const config = join(process.env.APPDATA ?? "", "Guitar Buddy", "capture-folders.json");
+  const folders = existsSync(config)
+    ? (JSON.parse(readFileSync(config, "utf8")) as { folders: string[] }).folders
+    : [join(homedir(), "Documents", "NAM")];
+  return buildLibrary(await scanLibrary(folders));
 }
 
 const slug = (r: ToneRecipe) => `${r.artist} - ${r.song}`.replace(/[^\w\- ]+/g, "").trim();
@@ -72,9 +86,12 @@ switch (command) {
     const probe = join(scriptDir, "param-probe.json");
     if (!existsSync(probe)) throw new Error("No param-probe.json yet: run the probe script in REAPER first");
     const catalog = parseProbe(readFileSync(probe, "utf8"));
+    const library = await captureLibrary();
+    console.log(`Captures: ${library.captures.length}, IRs: ${library.irs.length}`);
     const started = Date.now();
     const result = await researchTone(query, catalog, zaiPost, {
       model: process.env.ZAI_MODEL,
+      library,
       onStep: (step) => console.log(`  [${step.kind}] ${step.text}`),
     });
     mkdirSync("recipes", { recursive: true });

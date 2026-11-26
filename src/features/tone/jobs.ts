@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { cleanError, type ToneBridge } from "./bridge.ts";
 import type { CatalogPlugin } from "./catalog.ts";
+import type { CaptureLibrary } from "./library.ts";
 import { addHistory, loadHistory, saveHistory, type HistoryEntry } from "./history.ts";
 import type { ToneRecipe } from "./recipe.ts";
 import { DEFAULT_MODEL, emptyTrace, researchTone, type ResearchStep, type ResearchTrace } from "./research.ts";
@@ -108,7 +109,7 @@ export const recordingOf = (recipe: ToneRecipe): SongMatch =>
  * Starts researching a song, or shows the search already running for it.
  * With `fix`, it researches again with the player's corrections.
  */
-export function startJob(bridge: ToneBridge, song: SongMatch, catalog: CatalogPlugin[], fix?: ToneFix): string {
+export function startJob(bridge: ToneBridge, song: SongMatch, catalog: CatalogPlugin[], library: CaptureLibrary | undefined, fix?: ToneFix): string {
   const running = state.jobs.find((job) => job.status === "running" && job.song.id === song.id);
   if (running) {
     set({ view: { kind: "job", id: running.id } });
@@ -126,6 +127,7 @@ export function startJob(bridge: ToneBridge, song: SongMatch, catalog: CatalogPl
       const result = await researchTone(songQuery(song), catalog, (path, body) => bridge.zai(path, body), {
         signal: controller.signal,
         trace,
+        library,
         readPage: (url) => bridge.fetchPage(url),
         notes: fix?.notes,
         previous: fix?.previous,

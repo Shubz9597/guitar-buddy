@@ -1494,6 +1494,33 @@
   color: var(--text-2);
 }
 
+.block__files {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.block__files > div {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.block__files dt {
+  flex: none;
+  width: 64px;
+  color: var(--text-2);
+}
+
+.block__files dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c3c8cf;
+}
+
 .block__scale {
   margin: -4px 0 0;
   font-size: 13px;

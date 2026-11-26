@@ -42,6 +42,9 @@ src/features/timing/             Timing/Practice tool
 src/features/tone/               Tone tool: GLM research of a song's guitar tone -> plugin recipe
   research.ts                    tool-calling loop (search_web, read_page), facts checklist, follow-up round, fix runs
   recipe.ts, catalog.ts          recipe schema, owner's plugin catalog + PLUGIN_NOTES
+  library.ts                     owner's NAM captures + cab IRs (scanned by electron/library-scan.cjs from
+                                 %APPDATA%\Guitar Buddy\capture-folders.json); recipes load them in Gateway
+  reaper-script.ts               recipe -> ReaScript; loadFiles() swaps capture/IR paths into Gateway/NAM state
   jobs.ts, history.ts            background jobs, history
 recipes/                         saved recipes
 scripts/                         tone-cli.ts, zai-smoke.ts (need ZAI_API_KEY in .env)
@@ -67,6 +70,7 @@ These override `docs/product-spec.md` where they differ.
 - **Tuning:** look it up with the GLM research (a new fact topic with sources, like players/guitars/amps) and cross-check against the audio (notes below E2 mean not standard). Flag disagreements rather than trusting either.
 - **Dropped or later:** training our own model (the correction log is kept so the option stays open), lead/rhythm split, hammer-on/pull-off detection, most theory extras (keep key display + out-of-key flags).
 - **Ask the owner before adding any paid API or service.** Audio only from files the owner provides; no downloading from streaming sites.
+- **Tone uses the owner's NAM captures first** (Nov 27): when a capture of the documented amp is in their library, recipes load it in Gateway with a cab IR instead of an amp-sim stand-in. The owner's guitar is quiet into the Scarlett (DI peaks about -18 dBFS, `PLAYER_PEAK_DBFS` in research.ts), so captures need Gateway Input about +12 dB or they sound thin and clean. REAPER projects live in `Z:\Guitar Stuff\REAPER Projects\Tone Workbench\` (main one: Songs Practice).
 
 ## Server plan
 
