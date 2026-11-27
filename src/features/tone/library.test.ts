@@ -106,6 +106,32 @@ describe("resolveLibrary", () => {
     expect(problems({ capture: "c2" }, [{ kind: "cab", plugin: "VST: ReaEQ (Cockos)", params: [], confidence: "guess" }])).toEqual([]);
   });
 
+  it("makes an amp sim before Gateway a pedal only, with its amp and cab off", () => {
+    const NOLLY = "VST3: Archetype Nolly (Neural DSP)";
+    const boosted = (params: { name: string; value: string }[]) =>
+      parseRecipe({
+        song: "S",
+        artist: "A",
+        sections: [
+          {
+            name: "R",
+            chain: [
+              { kind: "drive", plugin: NOLLY, params: [{ name: "OD1 Active", value: "Active" }, ...params], confidence: "guess" },
+              { kind: "amp", plugin: GATEWAY, capture: "c2", ir: "i1", params: [], confidence: "likely" },
+              // After Gateway an amp sim may be used for its effects; that is not checked here.
+              { kind: "reverb", plugin: NOLLY, params: [], confidence: "guess" },
+            ],
+          },
+        ],
+        sources: [],
+      });
+    expect(resolveLibrary(boosted([]), library).problems).toEqual([expect.stringContaining("switch its amp and cab off")]);
+    expect(resolveLibrary(boosted([{ name: "Active Amps", value: "Inactive" }, { name: "Cab 1 Active", value: "Off" }]), library).problems).toEqual([
+      expect.stringContaining("switch its cab off"),
+    ]);
+    expect(resolveLibrary(boosted([{ name: "Active Amps", value: "Inactive" }, { name: "Cab Active", value: "Inactive" }]), library).problems).toEqual([]);
+  });
+
   it("refuses files on plugins that cannot load them", () => {
     const recipe = parseRecipe({
       song: "S",
@@ -159,6 +185,7 @@ describe("building a tone with captures", () => {
     const messages = (i: number) => bodies[i].messages as { role: string; content: string }[];
     expect(messages(0)[0].content).toContain("c2 JCM800 2203 - P5 B5 M5 T5 MV6 G10 - AZG - 700, drive 0.44");
     expect(messages(0)[0].content).toContain('set Gateway "Input" to about +12 dB');
+    expect(messages(0)[0].content).toContain("OD1 Level = 0.95");
     // The amp-only capture without a cab is sent back, then the fixed recipe resolves to files.
     expect(messages(3).filter((m) => m.role === "user").at(-1)?.content).toContain("c2 is amp only");
     expect(result.recipe.sections[0].chain[0]).toMatchObject({ capture: g10.path, ir: library.irs[0].path });

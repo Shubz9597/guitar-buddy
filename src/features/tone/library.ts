@@ -186,6 +186,15 @@ export function libraryPrompt(lib: CaptureLibrary, { capturesPerGear = 40, irsPe
   return lines.join("\n");
 }
 
+/** Amp-sim plugins that hold an amp and cab besides their pedals. */
+const isAmpSim = (fx: string) => /Archetype|Neural DSP/i.test(fx);
+/** "Active Amps", "Active Amp Section", "Cab Active", "Active Cab Section"; not "Cab 1 Active". */
+const switchFor = (name: string, part: "amp" | "cab") => {
+  const key = name.toLowerCase().replace(/[^a-z0-9 ]/g, "");
+  return /\bactive\b/.test(key) && new RegExp(`\\b${part}s?\\b`).test(key) && !/\d/.test(key);
+};
+const isOff = (value: number | string) => value === 0 || /^(inactive|off|0(\.0+)?)$/i.test(String(value).trim());
+
 /** Finds a library file by id ("c12"), full path, or unique file name. */
 function lookup<T extends { id: string; path: string }>(items: T[], ref: string): T | undefined {
   const r = ref.trim();
@@ -212,6 +221,14 @@ export function resolveLibrary(recipe: ToneRecipe, lib: CaptureLibrary): { recip
       const where = `sections[${i}] "${section.name}" chain[${j}]`;
       if (!isLoader(block.plugin)) {
         if (block.capture || block.ir) problems.push(`${where}: only Gateway or NeuralAmpModeler can load "capture" and "ir"; remove them from "${block.plugin}"`);
+        const loaderLater = section.chain.slice(j + 1).some((b) => isLoader(b.plugin));
+        if (loaderLater && isAmpSim(block.plugin)) {
+          const on = (part: "amp" | "cab") => !block.params.some((p) => switchFor(p.name, part) && isOff(p.value));
+          const left = (["amp", "cab"] as const).filter(on);
+          if (left.length) {
+            problems.push(`${where}: "${block.plugin}" comes before Gateway, so it is a pedal only: switch its ${left.join(" and ")} off (for Nolly "Active Amps" = "Inactive", "Cab Active" = "Inactive")`);
+          }
+        }
         return block;
       }
       const next: FxBlock = { ...block };
