@@ -3,6 +3,7 @@ import { Control, Segmented, Slider, Switch } from "../../components/controls";
 import { BackIcon, CloseIcon, PauseIcon, PlayIcon, ToStartIcon } from "../../components/icons";
 import { applySound, clearLoop, createTabApi, PLAYING, showTrack, type AlphaTabApi, type Score } from "./engine";
 import { isGuitar, marksIn, tuningText } from "./marks";
+import { MarkList } from "./MarkList";
 import { clampSpeed, DEFAULT_TAB_PRACTICE, MAX_SPEED, MIN_SPEED, type TabPractice, type TabSettings, type TabView } from "./settings";
 
 const SPEEDS = [50, 60, 70, 80, 90, 100].map((value) => ({ value, label: `${value}%` }));
@@ -207,17 +208,7 @@ export function TabPlayer({
       {marks.length > 0 && (
         <section className="tab-marks" aria-label="Signs in this part">
           <h2 className="section-title">How to read this part</h2>
-          <dl>
-            {marks.map((mark) => (
-              <div key={mark.id}>
-                <dt>
-                  <span className="tab-marks__sign">{mark.sign}</span>
-                  {mark.name}
-                </dt>
-                <dd>{mark.how}</dd>
-              </div>
-            ))}
-          </dl>
+          <MarkList marks={marks} />
         </section>
       )}
     </>

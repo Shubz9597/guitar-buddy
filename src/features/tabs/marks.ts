@@ -21,6 +21,10 @@ const MARKS: (Mark & { note?: (note: model.Note) => boolean; beat?: (beat: model
   { id: "tap", sign: "T", name: "Tapping", how: "Hammer the note with a finger of the picking hand.", note: (n) => n.isLeftHandTapped, beat: (b) => b.tap },
   { id: "tremolo", sign: "≡", name: "Tremolo picking", how: "Pick the same note as fast and evenly as you can.", beat: (b) => b.isTremolo },
   { id: "whammy", sign: "w/ bar", name: "Whammy bar", how: "Move the bar to the pitch shown.", beat: (b) => b.hasWhammyBar },
+  { id: "staccato", sign: "•", name: "Short note", how: "Lift the finger right after picking, so the note stops early.", note: (n) => n.isStaccato },
+  { id: "accent", sign: ">", name: "Accent", how: "Pick this one harder than the notes around it.", note: (n) => n.accentuated !== 0 },
+  { id: "grace", sign: "small 5", name: "Grace note", how: "Play it very quickly, right before the next note.", beat: (b) => b.graceType !== 0 },
+  { id: "pick", sign: "⊓ ∨", name: "Pick direction", how: "⊓ is a downstroke, ∨ an upstroke.", beat: (b) => b.pickStroke !== 0 },
 ];
 
 /** The signs this track uses, so the page only explains what the player will meet. */
@@ -35,8 +39,11 @@ export function marksIn(track: model.Track): Mark[] {
             if (mark.beat?.(beat) || (mark.note && beat.notes.some(mark.note))) found.add(mark.id);
           }
         }
-  return MARKS.filter((mark) => found.has(mark.id)).map(({ id, sign, name, how }) => ({ id, sign, name, how }));
+  return marksById([...found]);
 }
+
+export const marksById = (ids: readonly string[]): Mark[] =>
+  MARKS.filter((mark) => ids.includes(mark.id)).map(({ id, sign, name, how }) => ({ id, sign, name, how }));
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 

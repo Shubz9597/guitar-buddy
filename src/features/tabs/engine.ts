@@ -24,8 +24,7 @@ export type { AlphaTabApi };
 export type Score = model.Score;
 export type Track = model.Track;
 
-/** Draws a tab into `element` (scrolling inside `scroller`) and plays it with alphaTab's own synth. */
-export function createTabApi(element: HTMLElement, scroller: HTMLElement): AlphaTabApi {
+function sheetSettings(scroller: HTMLElement): Settings {
   const css = getComputedStyle(document.documentElement);
   const color = (name: string) => model.Color.fromJson(css.getPropertyValue(name).trim())!;
   const settings = new Settings();
@@ -33,7 +32,7 @@ export function createTabApi(element: HTMLElement, scroller: HTMLElement): Alpha
   settings.core.enableLazyLoading = false;
   settings.display.layoutMode = LayoutMode.Page;
   settings.display.scale = 1.1;
-  settings.display.padding = [8, 8, 8, 40];
+  settings.display.padding = [20, 8, 8, 40];
   settings.notation.rhythmMode = TabRhythmMode.ShowWithBars;
   // The page shows these itself.
   for (const element of [
@@ -56,11 +55,25 @@ export function createTabApi(element: HTMLElement, scroller: HTMLElement): Alpha
   resources.staffLineColor = color("--staff");
   resources.barSeparatorColor = color("--staff");
   resources.barNumberColor = color("--accent");
-  settings.player.playerMode = PlayerMode.EnabledSynthesizer;
-  settings.player.soundFont = new URL(soundFontUrl, document.baseURI).href;
+  settings.player.playerMode = PlayerMode.Disabled;
   settings.player.scrollElement = scroller;
   settings.player.scrollMode = ScrollMode.Continuous;
   settings.player.scrollOffsetY = -40;
+  return settings;
+}
+
+/** Draws a tab into `element`, without playing it. */
+export function createSheetApi(element: HTMLElement, scroller: HTMLElement): AlphaTabApi {
+  const settings = sheetSettings(scroller);
+  settings.display.scale = 0.95;
+  return new AlphaTabApi(element, settings);
+}
+
+/** Draws a tab into `element` (scrolling inside `scroller`) and plays it with alphaTab's own synth. */
+export function createTabApi(element: HTMLElement, scroller: HTMLElement): AlphaTabApi {
+  const settings = sheetSettings(scroller);
+  settings.player.playerMode = PlayerMode.EnabledSynthesizer;
+  settings.player.soundFont = new URL(soundFontUrl, document.baseURI).href;
   return new AlphaTabApi(element, settings);
 }
 

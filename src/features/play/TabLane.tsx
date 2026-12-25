@@ -7,12 +7,26 @@ const GAP = 24;
 const TOP = 26;
 const HEIGHT = TOP + GAP * 5 + 20;
 const NAMES_WIDTH = 34;
+/** How fast the tab moves on screen, at any speed: a slowed-down song spreads its notes out, so fast runs become readable. */
 const PIXELS_PER_SECOND = 170;
 /** Where "now" is, as a share of the lane: most of it shows what comes next. */
 const NOW = 0.24;
 
 /** The tab scrolling past a fixed "now" line, in time with what you hear. */
-export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; parts: LanePart[]; beats: readonly Beat[]; loop: Loop | null }) {
+export function TabLane({
+  player,
+  parts,
+  beats,
+  loop,
+  rate,
+}: {
+  player: SongPlayer;
+  parts: LanePart[];
+  beats: readonly Beat[];
+  loop: Loop | null;
+  rate: number;
+}) {
+  const scaleX = PIXELS_PER_SECOND / rate;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ x: number; position: number } | null>(null);
 
@@ -52,9 +66,9 @@ export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; pa
       context.textBaseline = "middle";
 
       const nowX = Math.round(NAMES_WIDTH + (width - NAMES_WIDTH) * NOW);
-      const toX = (time: number) => nowX + (time - position) * PIXELS_PER_SECOND;
-      const from = position - nowX / PIXELS_PER_SECOND;
-      const to = position + (width - nowX) / PIXELS_PER_SECOND;
+      const toX = (time: number) => nowX + (time - position) * scaleX;
+      const from = position - nowX / scaleX;
+      const to = position + (width - nowX) / scaleX;
 
       for (const stretch of laneStretches(position, from, to, loop)) {
         const x = (time: number) => toX(time + stretch.shift);
@@ -137,7 +151,7 @@ export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; pa
     };
     paint();
     return () => cancelAnimationFrame(frame);
-  }, [player, parts, beats, loop]);
+  }, [player, parts, beats, loop, scaleX]);
 
   const release = (event: PointerEvent<HTMLCanvasElement>) => {
     dragRef.current = null;
@@ -158,7 +172,7 @@ export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; pa
       }}
       onPointerMove={(event) => {
         const drag = dragRef.current;
-        if (drag && !player.isActive) player.seek(drag.position - (event.clientX - drag.x) / PIXELS_PER_SECOND);
+        if (drag && !player.isActive) player.seek(drag.position - (event.clientX - drag.x) / scaleX);
       }}
       onPointerUp={release}
       onPointerCancel={release}

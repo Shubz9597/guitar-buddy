@@ -15,6 +15,8 @@ export interface RealTab {
   /** The beats of a tab file; text tabs have none. */
   beats?: FileBeat[];
   track: number;
+  /** The tab file itself, to draw it. Text tabs have none, nor do tabs added before 2026-12-26. */
+  file?: Uint8Array;
   /** Where in the song to look for it; null means anywhere. */
   range: Loop | null;
   /** Seconds the player moved it by hand. */

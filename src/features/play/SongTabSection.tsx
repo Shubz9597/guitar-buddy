@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "../../components/controls";
 import { cleanError } from "../tone/bridge";
 import { AddTab } from "./AddTab";
@@ -10,6 +10,9 @@ import { unheard, type ListenRequest, type SongTab, type TabRequest } from "./ta
 import { TabLane } from "./TabLane";
 import { formatTime, type Beat, type Loop } from "./transport";
 import { WriteTab } from "./WriteTab";
+
+// alphaTab is large, so it only loads with the first tab file.
+const TabSheet = lazy(() => import("./TabSheet"));
 
 const POLL_MS = 3000;
 const SOURCES: { value: RealTab["show"]; label: string; title: string }[] = [
@@ -23,6 +26,8 @@ export function SongTabSection({
   song,
   player,
   loop,
+  onLoop,
+  rate,
   beats,
   onTabBeats,
   children,
@@ -31,6 +36,8 @@ export function SongTabSection({
   song: PlaySong;
   player: SongPlayer;
   loop: Loop | null;
+  onLoop: (loop: Loop) => void;
+  rate: number;
   beats: readonly Beat[];
   /** Gets the beats of a lined-up tab file: they are written down, so better than detected ones. */
   onTabBeats: (beats: Beat[] | null) => void;
@@ -95,6 +102,9 @@ export function SongTabSection({
   );
   const placed = useMemo(() => real && alignment && placeRealTab(real, alignment), [real, alignment]);
 
+  const shift = real?.shift ?? 0;
+  const songTime = useMemo(() => alignment && ((x: number) => Math.max(0, alignment.timeAt(x) + shift)), [alignment, shift]);
+
   useEffect(() => {
     const placedBeats = real && alignment ? placeBeats(real, alignment) : [];
     onTabBeats(placedBeats.length > 0 ? placedBeats : null);
@@ -149,6 +159,8 @@ export function SongTabSection({
   const written = tab.parts.length > 0;
   const showReal = real !== null && (real.show === "real" || !written);
   const lane = showReal ? placed && [placed] : written ? tab.parts : null;
+  const part = real?.tracks[real.track];
+  const sheet = showReal && real?.file && part?.index !== undefined ? { file: real.file, track: part.index } : null;
   const toggle = (next: "add" | "write") => setPanel(panel === next ? null : next);
 
   return (
@@ -157,7 +169,13 @@ export function SongTabSection({
         <Segmented label="Which tab" value={real.show} options={SOURCES} onChange={(show) => keep({ ...real, show })} />
       )}
 
-      {lane && <TabLane player={player} parts={lane} beats={beats} loop={loop} />}
+      {sheet ? (
+        <Suspense fallback={<div className="play-sheet" />}>
+          <TabSheet player={player} file={sheet.file} track={sheet.track} songTime={songTime} loop={loop} onLoop={onLoop} />
+        </Suspense>
+      ) : (
+        lane && <TabLane player={player} parts={lane} beats={beats} loop={loop} rate={rate} />
+      )}
 
       {children}
 

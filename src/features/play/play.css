@@ -166,6 +166,42 @@
   touch-action: none;
 }
 
+.play-sheet {
+  height: 400px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  overflow: hidden auto;
+}
+
+.play-sheet__page {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+}
+
+.play-sheet__wait {
+  position: absolute;
+  padding: 16px 4px;
+}
+
+.play-sheet__cursor {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.play-sheet__loop {
+  position: absolute;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
 .play-tab__foot {
   display: flex;
   align-items: center;
@@ -489,4 +525,10 @@
     grid-column: 1 / -1;
   }
 
+}
+
+.play-tab__signs summary {
+  width: max-content;
+  color: var(--text-2);
+  cursor: pointer;
 }

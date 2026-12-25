@@ -250,35 +250,6 @@
   margin-left: auto;
 }
 
-.tab-marks dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 18px 28px;
-  margin: 14px 0 0;
-}
-
-.tab-marks dt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 550;
-}
-
-.tab-marks__sign {
-  padding: 2px 9px;
-  border-radius: 7px;
-  background: var(--panel-raised);
-  color: var(--accent);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.tab-marks dd {
-  margin: 6px 0 0;
-  color: var(--text-2);
-  font-size: 14px;
-}
-
 @media (max-width: 1080px) {
   .tab-dock {
     grid-template-columns: auto minmax(0, 1fr);

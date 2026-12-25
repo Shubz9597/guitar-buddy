@@ -137,7 +137,7 @@ export function Player({
   return (
     <>
       <Waveform player={player} loop={loop} span={zoom || null} onSeek={(time) => player.seek(time)} onLoop={setLoop} />
-      <SongTabSection bridge={bridge} song={song} player={player} loop={loop} beats={beats} onTabBeats={setTabBeats}>
+      <SongTabSection bridge={bridge} song={song} player={player} loop={loop} onLoop={setLoop} rate={rate} beats={beats} onTabBeats={setTabBeats}>
         <div className="play-row play-row--transport">
           <button
             type="button"

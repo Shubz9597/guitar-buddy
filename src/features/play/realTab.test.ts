@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { align, type Alignment, type Heard, type TabEvent } from "./align";
 import { lineUp, placeBeats, placeRealTab, type RealTab } from "./realTab";
 import { STANDARD } from "./tab";
-import { readTabFile } from "./tabFile";
+import { parseTab } from "../tabs/score";
+import { playedBeats, readTabFile } from "./tabFile";
 import { parseTextTab, tuningOf } from "./textTab";
 
 const TEXT = `Solo (E: not a row)
@@ -51,6 +52,17 @@ describe("tab files", () => {
     expect(events.map((event) => Number(event.x.toFixed(3)))).toEqual([0, 0.5, 1, 2, 2.5, 3, 4]);
     expect(events[0].notes).toEqual([{ string: 0, fret: 3, bend: 0, midi: 43 }]);
     expect(events[2].notes.map((n) => n.midi).sort()).toEqual([48, 55]);
+  });
+
+  it("gives every beat in playing order, at the same times as the notes", () => {
+    const tex = `\\title "T" . \\track "Drums" \\instrument percussion \\articulation defaults KickHit.1 | KickHit.1
+      \\track "Lead" \\staff {tabs} \\tuning e4 b3 g3 d3 a2 e2 \\tempo 120 \\ro \\rc 2 3.6{pm}.2 5.6.2 | \\tempo 60 0.6.2 r.2`;
+    const [lead] = readTabFile(tex).tracks;
+    expect([lead.index, lead.signs]).toEqual([1, ["palm"]]);
+    const beats = playedBeats(parseTab(tex), lead.index!);
+    expect(beats.map(({ x, beat }) => [x, beat.notes[0]?.fret ?? "rest"])).toEqual([[0, 3], [1, 5], [2, 3], [3, 5], [4, 0], [6, "rest"]]);
+    expect(beats.filter(({ beat }) => !beat.isRest).map(({ x }) => x)).toEqual(lead.events.map((event) => event.x));
+    expect(beats[0].beat).toBe(beats[2].beat);
   });
 
   it("knows its beats and the 1 of each bar", () => {
