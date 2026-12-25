@@ -13,8 +13,8 @@ export interface Heard {
 }
 
 export interface Alignment {
-  /** Song time of every tab event. */
-  times: number[];
+  /** Song time of a place in the tab. */
+  timeAt: (x: number) => number;
   /** Share of the tab events that were found in the recording. */
   found: number;
 }
@@ -24,6 +24,8 @@ const HEARD_REACH = 14;
 const SKIP_TAB = 0.25;
 const SKIP_HEARD = 0.04;
 const RHYTHM = 0.8;
+const NEIGHBOURS = 12;
+const MAX_STRAY = 0.2;
 
 interface Chord {
   t: number;
@@ -110,8 +112,22 @@ export function align(events: readonly TabEvent[], heardNotes: readonly Heard[],
     if (pairs.length >= SURE * events.length) break;
   }
   if (pairs.length < 3 || pairs.length < MIN_FOUND * events.length) return null;
-  const anchors = pairs.map(([i, j]) => ({ x: events[i].x, t: heard[j].t }));
-  return { times: events.map(({ x }) => timeOf(x, anchors)), found: pairs.length / events.length };
+  const matched = pairs.map(([i, j]) => ({ x: events[i].x, t: heard[j].t }));
+  const anchors = timed ? steady(matched) : matched;
+  return { timeAt: (x) => timeOf(x, anchors), found: pairs.length / events.length };
+}
+
+/**
+ * Drops matches that disagree with the ones around them: a tab and a recording drift apart slowly or jump once,
+ * but single notes do not wander.
+ */
+function steady(anchors: { x: number; t: number }[]) {
+  const shifts = anchors.map(({ x, t }) => t - x);
+  const kept = anchors.filter((_, i) => {
+    const near = shifts.slice(Math.max(0, i - NEIGHBOURS), i + NEIGHBOURS + 1).sort((a, b) => a - b);
+    return Math.abs(shifts[i] - near[near.length >> 1]) <= MAX_STRAY;
+  });
+  return kept.length >= 3 ? kept : anchors;
 }
 
 /** Between two found notes the time follows the tab; outside them it goes on at the tab's average speed. */

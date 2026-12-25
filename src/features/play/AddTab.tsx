@@ -11,6 +11,8 @@ import { formatTime, type Loop } from "./transport";
 import { TuningSelect } from "./TuningSelect";
 
 const MIN_NOTES = 4;
+/** How much longer than the loop a file may be and still be a tab of just the loop. */
+const LOOP_SLACK = 1.25;
 const ultimateGuitarUrl = (query: string) => `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(query)}`;
 
 /** Adds a real tab to the song: a tab file, or text copied from a tab site. */
@@ -30,7 +32,10 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
       const { readTabFile } = await import("./tabFile");
       const { title, tracks } = readTabFile(new Uint8Array(await file.arrayBuffer()));
       if (tracks.length === 0) return setProblem(`${file.name} has no guitar in it.`);
-      onAdd({ name: title || file.name, timed: true, tracks, track: 0, range, shift: 0, show: "real" });
+      // Most files hold the whole song, whatever is looped right now.
+      const length = Math.max(...tracks.map(({ events }) => events[events.length - 1].x - events[0].x));
+      const fits = range !== null && length <= (range.end - range.start) * LOOP_SLACK;
+      onAdd({ name: title || file.name, timed: true, tracks, track: 0, range: fits ? range : null, shift: 0, show: "real" });
     } catch {
       setProblem(`${file.name} is not a tab this app can read. It opens Guitar Pro, MusicXML and Capella files.`);
     }
@@ -56,7 +61,7 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
           <button type="button" className="link" onClick={() => openLink(songsterrUrl(query))}>
             Songsterr
           </button>
-          . Copy a text tab from the page and paste it here, or open a Guitar Pro file you downloaded. It stays on this PC.
+          . Open a Guitar Pro file you downloaded: it has the rhythm, so it lines up best. Or paste a text tab from the page; loop the part it is for first. Tabs stay on this PC.
         </p>
         <button type="button" className="button" onClick={() => fileRef.current?.click()}>
           <FolderIcon />
@@ -96,7 +101,7 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
       {loop && (
         <label className="play-tab__only">
           <input type="checkbox" checked={onlyLoop} onChange={(event) => setOnlyLoop(event.target.checked)} />
-          The tab is only for the loop ({formatTime(loop.start)}–{formatTime(loop.end)})
+          The text is only for the loop ({formatTime(loop.start)}–{formatTime(loop.end)})
         </label>
       )}
     </div>

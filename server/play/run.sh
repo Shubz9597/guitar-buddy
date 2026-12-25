@@ -54,7 +54,7 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" --restart unless-stopped --init --network host --memory 9g \
   --user "$(id -u):$(id -g)" --security-opt label=disable --cap-drop ALL "${gpu[@]}" \
   -v "$HERE:/app:ro" -v "$MODEL_DIR:/models:ro" -v "$MUSIC:/music:ro" -v "$SONGS:/songs" "${library[@]}" \
-  -v "$HERE/../testrun:/testrun:ro" -v "$HF_CACHE:/hf:ro" -e HF_HOME=/hf -e HF_HUB_OFFLINE=1 \
+  -v "$HERE/../testrun:/testrun:ro" -v "$HF_CACHE:/hf:ro" -e GB_TESTRUN_DIR=/testrun -e HF_HOME=/hf -e HF_HUB_OFFLINE=1 \
   -e GB_MUSIC_DIR=/music -e GB_SONGS_DIR=/songs -e GB_PLAY_PORT="$PORT" \
   -e GB_PLAY_ADDRESSES="$addresses" -e GB_PLAY_HOSTS="$hosts" \
   "$NAME" python -u /app/server.py >/dev/null

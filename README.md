@@ -19,7 +19,7 @@ What you get:
 
 Play over the original song with its guitar taken out: slow it down to 50% at the same pitch, loop a section with a count-in, and bring the original guitar back with a slider. Desktop app only. The songs are prepared by a small server on a machine with an NVIDIA GPU (`server/play/run.sh`); the app finds it through `GUITAR_BUDDY_SERVER` in `.env` (default `http://homeserver:8790`).
 
-The tab scrolls under the waveform, in time with the song at any speed. Add a real one (a Guitar Pro file, or a text tab you copy from a tab site) and the app lines it up with the recording. Without one, the homeserver writes a draft by listening; for a solo, loop it and choose **Write a part again** for a cleaner one.
+The tab scrolls under the waveform, in time with the song at any speed. Add a real one (a Guitar Pro file, or a text tab you copy from a tab site) and the app lines it up with the recording. For that, the homeserver listens to the song once. Without a real tab, **Write by listening** makes a draft; for a solo, loop just the solo first.
 
 ## Tabs
 

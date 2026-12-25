@@ -27,7 +27,7 @@ describe("song server client", () => {
     const song = { id: "song-1", title: "Song", status: "ready", version, beats: [1, 2] };
     if (request.url === "/api/state") return json(200, { songs: [song], library: [] });
     if (request.url === "/api/songs/song-1/song.json") return json(200, song);
-    if (request.url === "/api/songs/song-1/tab.json") return json(200, { version: 3, parts: [{ start: 0, end: 9, notes: [] }], job: { status: "working" } });
+    if (request.url === "/api/songs/song-1/tab.json") return json(200, { version: 3, parts: [{ start: 0, end: 9, notes: [] }], listened: [], job: { status: "working" } });
     if (request.url === "/api/songs/song-1/tab") {
       let body = "";
       for await (const chunk of request) body += String(chunk);
@@ -110,15 +110,15 @@ describe("song server client", () => {
   });
 
   it("asks for a tab and keeps the written one on this PC", async () => {
-    const request = { start: 1, end: 9, kind: "lead", tuning: "drop-d", channel: "both" } as const;
-    expect((await client.writeTab("song-1", request)).job).toMatchObject({ ...request, status: "queued" });
-    await expect(client.writeTab("../x", request)).rejects.toThrow("Unknown song");
+    const request = { goal: "write", start: 1, end: 9, kind: "lead", tuning: "drop-d", channel: "both" } as const;
+    expect((await client.requestTab("song-1", request)).job).toMatchObject({ ...request, status: "queued" });
+    await expect(client.requestTab("../x", request)).rejects.toThrow("Unknown song");
     const written = await client.tab("song-1");
     expect(written).toMatchObject({ version: 3, job: { status: "working" } });
 
     await stopServer();
-    expect(await client.tab("song-1")).toEqual({ version: 3, parts: written.parts, job: null, offline: true });
-    expect(await client.tab("song-2")).toEqual({ version: 0, parts: [], job: null, offline: true });
+    expect(await client.tab("song-1")).toEqual({ version: 3, parts: written.parts, listened: [], job: null, offline: true });
+    expect(await client.tab("song-2")).toEqual({ version: 0, parts: [], listened: [], job: null, offline: true });
   });
 
   it("uploads a file as it is", async () => {

@@ -90,19 +90,19 @@ class PlayServer {
     const saved = path.join(`${this.cacheDir}-tabs`, `${checkId(id)}.json`);
     try {
       const tab = await (await this.request(`/api/songs/${id}/tab.json`)).json();
-      if (tab.parts.length > 0) {
+      if (tab.version > 0) {
         await fsp.mkdir(path.dirname(saved), { recursive: true });
         await fsp.writeFile(saved, JSON.stringify(tab));
       }
       return tab;
     } catch (error) {
       if (!error.offline) throw error;
-      const tab = await fsp.readFile(saved, "utf8").then(JSON.parse).catch(() => ({ version: 0, parts: [] }));
-      return { ...tab, job: null, offline: true };
+      const tab = await fsp.readFile(saved, "utf8").then(JSON.parse).catch(() => ({ version: 0, parts: [], listened: [] }));
+      return { listened: [], ...tab, job: null, offline: true };
     }
   }
 
-  async writeTab(id, request) {
+  async requestTab(id, request) {
     return this.post(`/api/songs/${checkId(id)}/tab`, request);
   }
 

@@ -18,7 +18,13 @@ export interface TabNote {
 export type TabKind = "lead" | "riff";
 export type GuitarSide = "both" | "left" | "right";
 
+/** Asks the server to only listen to a part, which is enough to line up a real tab. */
+export interface ListenRequest extends Loop {
+  goal: "listen";
+}
+
 export interface TabRequest extends Loop {
+  goal: "write";
   kind: TabKind;
   tuning: string;
   channel: GuitarSide;
@@ -31,12 +37,19 @@ export interface LanePart extends Loop {
   notes: TabNote[];
 }
 
-export interface TabPart extends TabRequest, LanePart {
-  /** Everything heard in this part as [time, MIDI note], before it was made playable. Lines up real tabs. */
-  heard?: [number, number][];
+export interface TabPart extends LanePart {
+  kind: TabKind;
+  tuning: string;
+  channel: GuitarSide;
 }
 
-export interface TabJob extends TabRequest {
+/** Everything the server heard in a stretch, as [time, MIDI note]. */
+export interface Listened extends Loop {
+  notes: [number, number][];
+}
+
+export interface TabJob extends Loop {
+  goal?: "listen" | "write";
   status: "queued" | "working" | "failed";
   /** 0..1 */
   progress: number;
@@ -47,6 +60,7 @@ export interface TabJob extends TabRequest {
 export interface SongTab {
   version: number;
   parts: TabPart[];
+  listened: Listened[];
   job: TabJob | null;
   /** True when this is the copy saved on this PC. */
   offline?: boolean;
@@ -89,6 +103,18 @@ export function laneStretches(position: number, from: number, to: number, loop: 
     stretches.push({ start: loop.start, end: Math.min(loop.end, to - shift), shift });
   }
   return stretches;
+}
+
+/** The first stretch of `wanted` the server has not listened to yet, as long as it takes in one go; null when all is heard. */
+export function unheard(listened: readonly Loop[], wanted: Loop): Loop | null {
+  let start = wanted.start;
+  for (const part of [...listened].sort((a, b) => a.start - b.start)) {
+    if (part.start > start + 1) break;
+    start = Math.max(start, part.end);
+  }
+  const next = listened.map((part) => part.start).filter((time) => time > start);
+  const end = Math.min(wanted.end, start + MAX_PART, ...next);
+  return wanted.end - start < MIN_PART ? null : { start, end: Math.max(end, start + MIN_PART) };
 }
 
 /** Notes sounding or starting between two song times. */

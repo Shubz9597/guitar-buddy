@@ -1,6 +1,6 @@
 // Types for play-server.cjs, for its test.
 import type { LoadedSong, PlaySong, PlayState } from "../src/features/play/bridge";
-import type { SongTab, TabRequest } from "../src/features/play/tab";
+import type { ListenRequest, SongTab, TabRequest } from "../src/features/play/tab";
 
 export class PlayServer {
   constructor(options: { url: string; cacheDir: string });
@@ -8,7 +8,7 @@ export class PlayServer {
   prepare(file: string): Promise<PlaySong>;
   cover(id: string): Promise<Buffer | null>;
   tab(id: string): Promise<SongTab>;
-  writeTab(id: string, request: TabRequest): Promise<SongTab>;
+  requestTab(id: string, request: TabRequest | ListenRequest): Promise<SongTab>;
   upload(filePath: string): Promise<PlaySong>;
   load(
     id: string,

@@ -322,7 +322,7 @@ function registerPlayIpc() {
     }),
   );
   ipcMain.handle("play:tab", (_event, id) => server.tab(String(id)));
-  ipcMain.handle("play:write-tab", (_event, id, request) => server.writeTab(String(id), request));
+  ipcMain.handle("play:request-tab", (_event, id, request) => server.requestTab(String(id), request));
   // Only files picked in this dialog are ever sent.
   ipcMain.handle("play:upload", async (event) => {
     const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {

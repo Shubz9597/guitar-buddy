@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld("guitarBuddy", {
     upload: () => ipcRenderer.invoke("play:upload"),
     load: (id) => ipcRenderer.invoke("play:load", id),
     tab: (id) => ipcRenderer.invoke("play:tab", id),
-    writeTab: (id, request) => ipcRenderer.invoke("play:write-tab", id, request),
+    requestTab: (id, request) => ipcRenderer.invoke("play:request-tab", id, request),
     onProgress: (callback) => {
       const listener = (_event, id, progress) => callback(id, progress);
       ipcRenderer.on("play:progress", listener);

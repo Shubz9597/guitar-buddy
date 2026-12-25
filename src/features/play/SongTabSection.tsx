@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "../../components/controls";
 import { cleanError } from "../tone/bridge";
 import { AddTab } from "./AddTab";
 import type { PlayBridge, PlaySong } from "./bridge";
 import type { SongPlayer } from "./player";
-import { placeRealTab, realTabs, type RealTab } from "./realTab";
+import { lineUp, placeRealTab, realTabs, type RealTab } from "./realTab";
 import { RealTabFoot } from "./RealTabFoot";
-import type { SongTab, TabRequest } from "./tab";
+import { unheard, type ListenRequest, type SongTab, type TabRequest } from "./tab";
 import { TabLane } from "./TabLane";
 import { formatTime, type Loop } from "./transport";
 import { WriteTab } from "./WriteTab";
@@ -41,7 +41,7 @@ export function SongTabSection({
 
   const receive = useCallback((next: SongTab) => {
     // Keep the same notes object while only the progress changes.
-    setTab((current) => (current && current.version === next.version ? { ...next, parts: current.parts } : next));
+    setTab((current) => (current && current.version === next.version ? { ...next, parts: current.parts, listened: current.listened } : next));
   }, []);
 
   useEffect(() => {
@@ -75,8 +75,45 @@ export function SongTabSection({
     };
   }, [bridge, id, busy, receive]);
 
-  const parts = tab?.parts;
-  const placed = useMemo(() => (real && parts ? placeRealTab(real, parts) : null), [real, parts]);
+  const { duration } = player;
+  const listened = tab?.listened;
+  // What the server still has to listen to before the real tab can be lined up.
+  const { tracks, timed, range } = real ?? {};
+  const missing = useMemo(
+    () => (range !== undefined && listened ? unheard(listened, range ?? { start: 0, end: duration }) : null),
+    [range, listened, duration],
+  );
+  // Slow for a long song, so not again for every nudge of the timing.
+  const alignment = useMemo(
+    () => (tracks && timed !== undefined && range !== undefined && listened && !missing ? lineUp({ tracks, timed, range }, listened) : null),
+    [tracks, timed, range, listened, missing],
+  );
+  const placed = useMemo(() => real && alignment && placeRealTab(real, alignment), [real, alignment]);
+
+  const request = useCallback(
+    async (wanted: TabRequest | ListenRequest) => {
+      setProblem(null);
+      try {
+        receive(await bridge.requestTab(id, wanted));
+        return true;
+      } catch (error) {
+        setProblem(cleanError(error));
+        return false;
+      }
+    },
+    [bridge, id, receive],
+  );
+
+  // Asked once per stretch: after a failure the player decides.
+  const askedRef = useRef<string | null>(null);
+  const canAsk = tab !== null && tab.job === null && !tab.offline;
+  useEffect(() => {
+    if (!missing || !canAsk) return;
+    const stretch = `${missing.start}-${missing.end}`;
+    if (askedRef.current === stretch) return;
+    askedRef.current = stretch;
+    void request({ goal: "listen", ...missing });
+  }, [missing, canAsk, request]);
 
   if (!tab) {
     return (
@@ -87,14 +124,8 @@ export function SongTabSection({
     );
   }
 
-  const write = async (request: TabRequest) => {
-    setProblem(null);
-    try {
-      receive(await bridge.writeTab(id, request));
-      setPanel(null);
-    } catch (error) {
-      setProblem(cleanError(error));
-    }
+  const write = async (wanted: TabRequest) => {
+    if (await request(wanted)) setPanel(null);
   };
   const keep = (next: RealTab) => {
     setReal(next);
@@ -107,7 +138,7 @@ export function SongTabSection({
 
   const written = tab.parts.length > 0;
   const showReal = real !== null && (real.show === "real" || !written);
-  const lane = showReal ? (placed && typeof placed === "object" ? [placed] : null) : written ? tab.parts : null;
+  const lane = showReal ? placed && [placed] : written ? tab.parts : null;
   const toggle = (next: "add" | "write") => setPanel(panel === next ? null : next);
 
   return (
@@ -122,14 +153,21 @@ export function SongTabSection({
 
       {showReal && real && (
         <>
-          {placed === "no-notes" && (
-            <p className="muted">
-              {busy
-                ? "Your tab shows up here once your homeserver has listened to the song."
-                : "Your homeserver has to listen to this part once to line your tab up with the recording: choose Write tab below."}
-            </p>
+          {missing && !busy && (
+            <div className="play-tab__foot">
+              <p className="muted">
+                {tab.offline
+                  ? "Your tab can be lined up once the song server is reachable again."
+                  : "Your homeserver has to listen to the song once to line your tab up with the recording."}
+              </p>
+              {!tab.offline && (
+                <button type="button" className="button" onClick={() => void request({ goal: "listen", ...missing })}>
+                  Listen now
+                </button>
+              )}
+            </div>
           )}
-          {placed === "no-fit" && (
+          {!missing && !placed && (
             <div className="alert" role="alert">
               This tab does not match the recording. It may be for another version or tuning, or only for one part: loop that part and line it up again.
               {(real.range ?? loop) && (
@@ -139,7 +177,13 @@ export function SongTabSection({
               )}
             </div>
           )}
-          <RealTabFoot tab={real} onChange={keep} onRemove={() => void remove()} />
+          <RealTabFoot tab={real} onChange={keep} onRemove={() => void remove()}>
+            {!written && !busy && !tab.offline && (
+              <button type="button" className="button" aria-expanded={panel === "write"} onClick={() => toggle("write")}>
+                Write one by listening
+              </button>
+            )}
+          </RealTabFoot>
         </>
       )}
 
@@ -168,7 +212,7 @@ export function SongTabSection({
       {busy && tab.job && (
         <div className="play-tab__job" role="status">
           <p>
-            Listening to {formatTime(tab.job.start)}–{formatTime(tab.job.end)}
+            {tab.job.goal === "listen" ? "Lining up your tab with" : "Writing the tab for"} {formatTime(tab.job.start)}–{formatTime(tab.job.end)}
             <span className="muted">
               {" "}
               · {tab.job.status === "queued" ? "waiting for its turn" : `${(tab.job.step ?? "Starting").toLowerCase()}, ${Math.round(tab.job.progress * 100)}%`}
@@ -190,14 +234,11 @@ export function SongTabSection({
           onAdd={(next) => {
             keep({ ...next, id });
             setPanel(null);
-            if (!busy && !tab.offline && !next.range && !written) {
-              void write({ start: 0, end: player.duration, kind: "riff", tuning: "standard", channel: "both" });
-            }
           }}
         />
       )}
-      {!busy && !tab.offline && (panel === "write" || (showReal && placed === "no-notes")) && (
-        <WriteTab key={loop ? "loop" : "song"} tab={tab} loop={loop} duration={player.duration} onWrite={write} />
+      {!busy && !tab.offline && panel === "write" && (
+        <WriteTab key={loop ? "loop" : "song"} tab={tab} loop={loop} duration={duration} onWrite={write} />
       )}
     </section>
   );

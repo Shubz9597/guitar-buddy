@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { align, type Heard, type TabEvent } from "./align";
-import { placeRealTab, type RealTab } from "./realTab";
+import { align, type Alignment, type Heard, type TabEvent } from "./align";
+import { lineUp, placeRealTab, type RealTab } from "./realTab";
 import { STANDARD } from "./tab";
 import { readTabFile } from "./tabFile";
 import { parseTextTab, tuningOf } from "./textTab";
@@ -69,23 +69,24 @@ const recording = (damage: number): Heard[] =>
     if (random() < damage / 2) return [{ ...note, midi: note.midi + 5 }];
     return random() < damage ? [note, { t: note.t + 0.12, midi: 50 }] : [note];
   });
-const worst = (times: number[]) => Math.max(...times.map((time, i) => Math.abs(time - played(tune[i].x))));
+const misses = (result: Alignment | null) => tune.map(({ x }) => Math.abs(result!.timeAt(x) - played(x))).sort((a, b) => a - b);
+const worst = (result: Alignment | null) => misses(result)[tune.length - 1];
 
 describe("lining up a tab with the recording", () => {
   it("finds every note, with or without rhythm in the tab", () => {
-    for (const timed of [true, false]) expect(worst(align(tune, recording(0), timed)!.times)).toBeLessThan(0.02);
+    for (const timed of [true, false]) expect(worst(align(tune, recording(0), timed))).toBeLessThan(0.02);
   });
 
   it("copes with wrong, missing and extra notes", () => {
     for (const timed of [true, false]) {
-      const errors = align(tune, recording(0.4), timed)!.times.map((time, i) => Math.abs(time - played(tune[i].x))).sort((a, b) => a - b);
+      const errors = misses(align(tune, recording(0.4), timed));
       expect(errors[Math.floor(errors.length * 0.9)]).toBeLessThan(0.2);
     }
   });
 
   it("follows a band that tuned down a half step", () => {
     const lower = recording(0).map((note) => ({ ...note, midi: note.midi - 1 }));
-    expect(worst(align(tune, lower, true)!.times)).toBeLessThan(0.02);
+    expect(worst(align(tune, lower, true))).toBeLessThan(0.02);
   });
 
   it("says so when the tab is for something else", () => {
@@ -94,18 +95,29 @@ describe("lining up a tab with the recording", () => {
     expect(align(tune, [], true)).toBeNull();
   });
 
+  it("places a part that rarely plays by the others in its file", () => {
+    const heard = recording(0.2).map(({ t, midi }): [number, number] => [t, midi]);
+    // Two notes that turn up all over the song.
+    const rare = [0, 117].map((i) => ({ ...tune[i], x: tune[i].x + 0.05 }));
+    const tab: RealTab = {
+      id: "s", name: "Tune", timed: true, track: 1, range: null, shift: 0, show: "real",
+      tracks: [{ name: "Lead", strings: STANDARD, events: tune }, { name: "Extra", strings: STANDARD, events: rare }],
+    };
+    const lane = placeRealTab(tab, lineUp(tab, [{ start: 0, end: 90, notes: heard }])!);
+    lane.notes.forEach((note, i) => expect(Math.abs(note.t - played(rare[i].x))).toBeLessThan(0.1));
+  });
+
   it("puts the notes on the lane, moved as the player asked", () => {
     const heard = recording(0).map(({ t, midi }): [number, number] => [t, midi]);
-    const part = { start: 0, end: 90, kind: "riff", tuning: "standard", channel: "both", strings: STANDARD, notes: [], heard } as const;
+    const listened = [{ start: 0, end: 90, notes: heard }];
     const tab: RealTab = {
       id: "s", name: "Tune", timed: true, tracks: [{ name: "Lead", strings: STANDARD, events: tune }], track: 0, range: null, shift: 0.5, show: "real",
     };
-    const lane = placeRealTab(tab, [{ ...part, notes: [] }]);
-    if (typeof lane === "string") throw new Error(lane);
+    const lane = placeRealTab(tab, lineUp(tab, listened)!);
     expect(lane.notes).toHaveLength(tune.length);
     expect(lane.notes[0].t).toBeCloseTo(played(tune[0].x) + 0.5, 1);
     expect(lane.notes[0].end).toBeCloseTo(lane.notes[1].t, 5);
-    expect(placeRealTab(tab, [])).toBe("no-notes");
-    expect(placeRealTab({ ...tab, range: { start: 60, end: 65 } }, [{ ...part, notes: [] }])).toBe("no-fit");
+    expect(lineUp(tab, [])).toBeNull();
+    expect(lineUp({ ...tab, range: { start: 60, end: 65 } }, listened)).toBeNull();
   });
 });

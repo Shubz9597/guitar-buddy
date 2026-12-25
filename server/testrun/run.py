@@ -72,7 +72,11 @@ class Stages:
             self.dirty = True
         if self.dirty or self.done.get(stage) != key or not all(p.exists() for p in outputs):
             self.dirty = True
-            self.done.pop(stage, None)
+            # Forget this stage and all after it on disk too: if this run is cut off, the next one must not take their
+            # old files (perhaps another song's) for current.
+            for later in CACHED_STAGES[CACHED_STAGES.index(stage):]:
+                self.done.pop(later, None)
+            self.path.write_text(json.dumps(self.done, indent=2))
             self._pending = (stage, key, time.time())
             return True
         log(f"{stage}: cached")

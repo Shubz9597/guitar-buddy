@@ -9,8 +9,9 @@ after every job.
     POST /api/uploads?name=song.mp3     same, for a file sent in the request body
     GET  /api/songs/<id>/song.json      details incl. beats
     GET  /api/songs/<id>/backing.flac | guitar.flac
-    POST /api/songs/<id>/tab            write the guitar tab of one part: {"start", "end", "kind", "tuning", "channel"}
-    GET  /api/songs/<id>/tab.json       the parts written so far (notes in song time) and the running job
+    POST /api/songs/<id>/tab            {"start", "end", "goal"}: "listen" to one part, to line up the player's own tab, or
+                                        "write" its tab (then also "kind", "tuning", "channel"). Only ever on request.
+    GET  /api/songs/<id>/tab.json       what was heard and written so far (in song time) and the running job
     GET  /api/covers/<id>.jpg           album cover from the song file (songs and library), 404 without one
 
 backing + guitar = the original song, sample for sample, so the app's guitar slider can bring it back.
@@ -41,7 +42,7 @@ LIBRARY_PREFIX = "library:"  # files in the music server's own library folder, n
 SCAN_SECONDS = 4  # reading tags takes ~0.4 s per new song and the app gives up on a list after 8 s
 SONG_ID = re.compile(r"^[a-z0-9-]{1,80}$")
 MIN_TAB_SECONDS, MAX_TAB_SECONDS = 2, 12 * 60
-TAB_CHOICES = {"kind": ("lead", "riff"), "channel": ("both", "left", "right"),
+TAB_CHOICES = {"goal": ("write", "listen"), "kind": ("lead", "riff"), "channel": ("both", "left", "right"),
                "tuning": ("standard", "eb-standard", "drop-d", "d-standard", "drop-c", "dadgad", "open-d")}
 STEMS = ("backing.flac", "guitar.flac")
 # What the app needs for its list; beats stay in song.json.
@@ -110,13 +111,15 @@ def tab_job(request: dict, duration: float) -> dict:
 
 
 def merge_parts(parts: list[dict], new: dict) -> list[dict]:
-    """The new part replaces whatever was written for the same seconds."""
+    """The new part replaces whatever was there for the same seconds. Notes are {"t": ...} (written) or [t, midi] (heard)."""
+    def time_of(note):
+        return note["t"] if isinstance(note, dict) else note[0]
+
     kept = [new]
     for part in parts:
         for start, end in ((part["start"], min(part["end"], new["start"])), (max(part["start"], new["end"]), part["end"])):
             if end - start >= 1:
-                kept.append({**part, "start": start, "end": end, "notes": [n for n in part["notes"] if start <= n["t"] < end],
-                             "heard": [n for n in part.get("heard", []) if start <= n[0] < end]})
+                kept.append({**part, "start": start, "end": end, "notes": [n for n in part["notes"] if start <= time_of(n) < end]})
     return sorted(kept, key=lambda p: p["start"])
 
 
@@ -175,11 +178,15 @@ class Library:
         return self.write(song["id"], "song.json", song)
 
     def load_tab(self, sid: str) -> dict:
-        """{"version", "parts": [{start, end, kind, tuning, channel, strings, notes}], "job": the running one or null}"""
+        """{"version", "parts": [{start, end, kind, tuning, channel, strings, notes}], "listened": [{start, end, notes}],
+        "job": the running one or null}"""
         try:
-            return json.loads((self.folder(sid) / "tab.json").read_text())
+            tab = json.loads((self.folder(sid) / "tab.json").read_text())
         except (OSError, ValueError):
-            return {"version": 0, "parts": [], "job": None}
+            return {"version": 0, "parts": [], "listened": [], "job": None}
+        if "listened" not in tab:  # written on 2026-12-25, when heard notes were kept with their part
+            tab["listened"] = [{"start": p["start"], "end": p["end"], "notes": p.pop("heard")} for p in tab["parts"] if "heard" in p]
+        return tab
 
     def save_tab(self, sid: str, tab: dict) -> dict:
         return self.write(sid, "tab.json", tab)
@@ -304,11 +311,12 @@ class Library:
                                "Removing the guitar failed.", progress)
 
     def run_tab(self, song: dict, job: dict, progress, step) -> dict:
-        """Notes and strings of one part. The work folder is shared: it keeps the stems of the latest part only."""
+        """What was heard in one part, and its notes and strings when a tab was asked for. The work folder is shared: it keeps the stems of the latest part only."""
         work = self.songs / "tab-work"
         work.mkdir(exist_ok=True)
-        return self.run_script("tab.py", [self.source(song["file"]), work, *(job[k] for k in ("start", "end", "kind", "tuning", "channel"))],
-                               "Writing the tab failed.", progress, step)
+        return self.run_script("tab.py", [self.source(song["file"]), work, *(job[k] for k in ("start", "end", "kind", "tuning", "channel")),
+                                          *(["listen"] if job.get("goal") == "listen" else [])],
+                               "Listening to the song failed.", progress, step)
 
     def run_next(self) -> bool:
         """Runs the oldest queued job, a song or a tab. False when the queue is empty."""
@@ -350,15 +358,15 @@ class Library:
         try:
             if tab:
                 result = self.tab_runner(song, job, progress, step)
-                part = {**{k: job[k] for k in ("start", "end", "kind", "tuning", "channel")}, **result}
-                self.save_tab(song["id"], {"version": max(int(time.time()), tab["version"] + 1),
-                                           "parts": merge_parts(tab["parts"], part), "job": None})
+                heard = {"start": job["start"], "end": job["end"], "notes": result.pop("heard")}
+                parts = tab["parts"]
+                if job.get("goal") != "listen":
+                    parts = merge_parts(parts, {**{k: job[k] for k in ("start", "end", "kind", "tuning", "channel")}, **result})
+                self.save_tab(song["id"], {"version": max(int(time.time()), tab["version"] + 1), "parts": parts,
+                                           "listened": merge_parts(tab["listened"], heard), "job": None})
             else:
                 result = self.runner(song, progress)
-                song = self.save({**song, **result, "status": "ready", "progress": 1, "version": int(time.time())})
-                if song["duration"] <= MAX_TAB_SECONDS and not self.load_tab(song["id"])["parts"]:
-                    # Listen to the whole song right away: a first tab, and what lines a real tab up with the recording.
-                    self.request_tab(song["id"], {"start": 0, "end": song["duration"], "kind": "riff"})
+                self.save({**song, **result, "status": "ready", "progress": 1, "version": int(time.time())})
             print(f"done {name} in {time.time() - started:.0f} s", flush=True)
         except Exception as error:  # noqa: BLE001 - one bad job must not stop the queue
             message = str(error) if isinstance(error, UserError) else "Something went wrong on the server."

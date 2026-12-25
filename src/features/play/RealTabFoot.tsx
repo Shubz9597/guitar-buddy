@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Control } from "../../components/controls";
 import { MinusIcon, PlusIcon, TrashIcon } from "../../components/icons";
 import type { RealTab } from "./realTab";
@@ -5,7 +6,17 @@ import type { RealTab } from "./realTab";
 const NUDGE_S = 0.05;
 
 /** Which part of the tab file is shown, and small corrections to its timing. */
-export function RealTabFoot({ tab, onChange, onRemove }: { tab: RealTab; onChange: (tab: RealTab) => void; onRemove: () => void }) {
+export function RealTabFoot({
+  tab,
+  onChange,
+  onRemove,
+  children,
+}: {
+  tab: RealTab;
+  onChange: (tab: RealTab) => void;
+  onRemove: () => void;
+  children?: ReactNode;
+}) {
   const nudge = (by: number) => onChange({ ...tab, shift: Math.round((tab.shift + by) * 100) / 100 });
   return (
     <div className="play-tab__foot">
@@ -37,17 +48,20 @@ export function RealTabFoot({ tab, onChange, onRemove }: { tab: RealTab; onChang
           </div>
         </Control>
       </div>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Remove this tab from the song"
-        title="Remove this tab from the song"
-        onClick={() => {
-          if (window.confirm(`Remove "${tab.name}" from this song? A file you opened it from stays where it is.`)) onRemove();
-        }}
-      >
-        <TrashIcon />
-      </button>
+      <div className="play-tab__actions">
+        {children}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Remove this tab from the song"
+          title="Remove this tab from the song"
+          onClick={() => {
+            if (window.confirm(`Remove "${tab.name}" from this song? A file you opened it from stays where it is.`)) onRemove();
+          }}
+        >
+          <TrashIcon />
+        </button>
+      </div>
     </div>
   );
 }

@@ -48,7 +48,7 @@ export function WriteTab({ tab, loop, duration, onWrite }: { tab: SongTab; loop:
           disabled={sending || !allowed}
           onClick={() => {
             setSending(true);
-            void onWrite({ ...part, kind, tuning, channel }).finally(() => setSending(false));
+            void onWrite({ goal: "write", ...part, kind, tuning, channel }).finally(() => setSending(false));
           }}
         >
           Write tab{loop ? ` for ${formatTime(part.start)}–${formatTime(part.end)}` : ""}

@@ -1,8 +1,8 @@
 // Real tabs the player added to a song. Often copyrighted, so they stay in this app's database on this PC.
 import { openTable } from "../../lib/database.ts";
-import { align, type Heard } from "./align.ts";
+import { align, type Alignment, type Heard } from "./align.ts";
 import type { FileTrack } from "./tabFile";
-import type { LanePart, TabPart } from "./tab";
+import type { LanePart, Listened } from "./tab";
 import type { Loop } from "./transport";
 
 export interface RealTab {
@@ -23,17 +23,29 @@ export interface RealTab {
 
 const LONGEST_NOTE = 2;
 
-/** The tab with song times, "no-notes" while the server has not listened to that part, "no-fit" when it does not match. */
-export function placeRealTab(tab: RealTab, parts: readonly TabPart[]): LanePart | "no-notes" | "no-fit" {
-  const { events, strings } = tab.tracks[tab.track];
-  const heard: Heard[] = parts
-    .flatMap((part) => part.heard ?? [])
-    .filter(([t]) => !tab.range || (t >= tab.range.start - 1 && t < tab.range.end + 1))
+type TabSource = Pick<RealTab, "tracks" | "timed" | "range">;
+
+/**
+ * Where the tab is in the recording, or null when it does not match what was heard. Takes about a second for a long song.
+ * The parts of a file share one clock, so the busiest part that matches sets the time for all of them: a part that
+ * rarely plays would get lost on its own.
+ */
+export function lineUp({ tracks, timed, range }: TabSource, listened: readonly Listened[]): Alignment | null {
+  const heard: Heard[] = listened
+    .flatMap((part) => part.notes)
+    .filter(([t]) => !range || (t >= range.start - 1 && t < range.end + 1))
     .map(([t, midi]) => ({ t, midi }));
-  if (heard.length === 0) return "no-notes";
-  const found = align(events, heard, tab.timed);
-  if (!found) return "no-fit";
-  const times = found.times.map((time) => Math.max(0, time + tab.shift));
+  for (const { events } of [...tracks].sort((a, b) => b.events.length - a.events.length)) {
+    const found = align(events, heard, timed);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The chosen part of the tab with song times. */
+export function placeRealTab({ tracks, track, shift }: RealTab, { timeAt }: Alignment): LanePart {
+  const { events, strings } = tracks[track];
+  const times = events.map(({ x }) => Math.max(0, timeAt(x) + shift));
   const notes = events.flatMap((event, i) => {
     const end = Math.min(times[i] + LONGEST_NOTE, times[i + 1] ?? Infinity);
     return event.notes.map(({ string, fret, bend }) => ({ t: times[i], end, string, fret, bend, unsure: false }));

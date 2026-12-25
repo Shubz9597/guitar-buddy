@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bendLabel, laneStretches, notesBetween, stringName, type TabNote } from "./tab";
+import { bendLabel, laneStretches, notesBetween, stringName, unheard, type TabNote } from "./tab";
 
 const note = (t: number, end: number): TabNote => ({ t, end, string: 0, fret: 3, bend: 0, unsure: false });
 
@@ -27,6 +27,16 @@ describe("tab lane", () => {
   it("finds notes that start or ring in a stretch", () => {
     const notes = [note(1, 2), note(2.5, 5), note(4, 4.5), note(6, 7)];
     expect(notesBetween(notes, 3, 6)).toEqual([notes[1], notes[2]]);
+  });
+
+  it("knows which part still has to be listened to", () => {
+    const song = { start: 0, end: 1000 };
+    expect(unheard([], song)).toEqual({ start: 0, end: 720 });
+    expect(unheard([{ start: 0, end: 720 }], song)).toEqual({ start: 720, end: 1000 });
+    expect(unheard([{ start: 125, end: 155 }], { start: 0, end: 382 })).toEqual({ start: 0, end: 125 });
+    expect(unheard([{ start: 125, end: 155 }, { start: 0, end: 125 }], { start: 0, end: 382 })).toEqual({ start: 155, end: 382 });
+    expect(unheard([{ start: 0, end: 381.2 }], { start: 0, end: 382 })).toBeNull();
+    expect(unheard([{ start: 100, end: 200 }], { start: 125, end: 155 })).toBeNull();
   });
 
   it("names strings and bends", () => {
