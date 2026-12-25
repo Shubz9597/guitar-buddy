@@ -1,0 +1,53 @@
+import { Control } from "../../components/controls";
+import { MinusIcon, PlusIcon, TrashIcon } from "../../components/icons";
+import type { RealTab } from "./realTab";
+
+const NUDGE_S = 0.05;
+
+/** Which part of the tab file is shown, and small corrections to its timing. */
+export function RealTabFoot({ tab, onChange, onRemove }: { tab: RealTab; onChange: (tab: RealTab) => void; onRemove: () => void }) {
+  const nudge = (by: number) => onChange({ ...tab, shift: Math.round((tab.shift + by) * 100) / 100 });
+  return (
+    <div className="play-tab__foot">
+      <div className="play-tab__choices">
+        {tab.tracks.length > 1 ? (
+          <Control label="Guitar">
+            <select aria-label="Guitar" value={tab.track} onChange={(event) => onChange({ ...tab, track: Number(event.target.value) })}>
+              {tab.tracks.map((track, index) => (
+                <option key={index} value={index}>
+                  {track.name}
+                </option>
+              ))}
+            </select>
+          </Control>
+        ) : (
+          <Control label="Tab">
+            <span className="play-tab__name">{tab.name}</span>
+          </Control>
+        )}
+        <Control label="Timing">
+          <div className="stepper" role="group" aria-label="Timing of the tab">
+            <button type="button" aria-label="Tab earlier" onClick={() => nudge(-NUDGE_S)}>
+              <MinusIcon />
+            </button>
+            <output className="num">{tab.shift === 0 ? "as heard" : `${tab.shift > 0 ? "+" : "−"}${Math.abs(tab.shift).toFixed(2)} s`}</output>
+            <button type="button" aria-label="Tab later" onClick={() => nudge(NUDGE_S)}>
+              <PlusIcon />
+            </button>
+          </div>
+        </Control>
+      </div>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Remove this tab from the song"
+        title="Remove this tab from the song"
+        onClick={() => {
+          if (window.confirm(`Remove "${tab.name}" from this song? A file you opened it from stays where it is.`)) onRemove();
+        }}
+      >
+        <TrashIcon />
+      </button>
+    </div>
+  );
+}

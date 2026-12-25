@@ -1,6 +1,8 @@
 // Typed access to window.guitarBuddy.play (electron/preload.cjs). In a plain
 // browser there is no bridge and the Play Along page says so.
 
+import type { SongTab, TabRequest } from "./tab";
+
 export type SongStatus = "queued" | "working" | "ready" | "failed";
 
 export interface PlaySong {
@@ -49,6 +51,10 @@ export interface PlayBridge {
   /** Asks for a file and sends it to the server; null when the dialog was closed. */
   upload(): Promise<PlaySong | null>;
   load(id: string): Promise<LoadedSong>;
+  /** The tab written so far and the running job; the copy on this PC when the server is off. */
+  tab(id: string): Promise<SongTab>;
+  /** Asks the server to write the tab of one part. */
+  writeTab(id: string, request: TabRequest): Promise<SongTab>;
   onProgress(callback: (id: string, progress: number) => void): () => void;
 }
 

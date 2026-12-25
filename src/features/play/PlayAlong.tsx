@@ -184,7 +184,7 @@ function Songs({ bridge }: { bridge: PlayBridge }) {
               </button>
             </div>
           )}
-          {opened?.status === "ready" && <Player key={opened.id} loaded={opened.loaded} settings={settings} onSettings={setSettings} />}
+          {opened?.status === "ready" && <Player key={opened.id} bridge={bridge} loaded={opened.loaded} settings={settings} onSettings={setSettings} />}
         </section>
         {state ? (
           <SongList

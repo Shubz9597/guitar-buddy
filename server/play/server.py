@@ -1,14 +1,16 @@
 """Play Along server: turns a song into a backing track (guitar removed) + the guitar on its own.
 
 Stdlib only. Runs in the guitar-buddy-play container (see run.sh) on the homeserver; the desktop app talks to it
-over Tailscale. One job at a time: separate.py does the audio work in a subprocess, so its memory is freed after
-every song.
+over Tailscale. One job at a time: separate.py and tab.py do the audio work in a subprocess, so its memory is freed
+after every job.
 
     GET  /api/state                     songs (ready, queued, working, failed) + the music library
     POST /api/songs        {"file": f}  make a backing track for a library file (or retry a failed one)
     POST /api/uploads?name=song.mp3     same, for a file sent in the request body
     GET  /api/songs/<id>/song.json      details incl. beats
     GET  /api/songs/<id>/backing.flac | guitar.flac
+    POST /api/songs/<id>/tab            write the guitar tab of one part: {"start", "end", "kind", "tuning", "channel"}
+    GET  /api/songs/<id>/tab.json       the parts written so far (notes in song time) and the running job
     GET  /api/covers/<id>.jpg           album cover from the song file (songs and library), 404 without one
 
 backing + guitar = the original song, sample for sample, so the app's guitar slider can bring it back.
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -37,6 +40,9 @@ UPLOAD_PREFIX = "upload:"
 LIBRARY_PREFIX = "library:"  # files in the music server's own library folder, next to its downloads folder
 SCAN_SECONDS = 4  # reading tags takes ~0.4 s per new song and the app gives up on a list after 8 s
 SONG_ID = re.compile(r"^[a-z0-9-]{1,80}$")
+MIN_TAB_SECONDS, MAX_TAB_SECONDS = 2, 12 * 60
+TAB_CHOICES = {"kind": ("lead", "riff"), "channel": ("both", "left", "right"),
+               "tuning": ("standard", "eb-standard", "drop-d", "d-standard", "drop-c", "dadgad", "open-d")}
 STEMS = ("backing.flac", "guitar.flac")
 # What the app needs for its list; beats stay in song.json.
 LIST_FIELDS = ("id", "file", "title", "artist", "album", "duration", "status", "progress", "error", "tempo", "version")
@@ -82,10 +88,43 @@ def probe(path: Path) -> dict:
             "album": tags.get("album") or "", "duration": round(float(fmt.get("duration") or 0), 2)}
 
 
-class Library:
-    """Song folders on disk plus the job queue. Every song's state lives in <songs>/<id>/song.json."""
+def tab_job(request: dict, duration: float) -> dict:
+    """Checks what the app asked for."""
+    job = {}
+    for key, choices in TAB_CHOICES.items():
+        job[key] = request.get(key, choices[0])
+        if job[key] not in choices:
+            raise UserError(f"Unknown {key}.")
+    try:
+        start, end = float(request["start"]), float(request["end"])
+    except (KeyError, TypeError, ValueError):
+        raise UserError("No part of the song was given.") from None
+    if not (math.isfinite(start) and math.isfinite(end)):
+        raise UserError("No part of the song was given.")
+    start, end = max(0.0, start), min(duration, end)
+    if end - start < MIN_TAB_SECONDS:
+        raise UserError(f"Choose a part of at least {MIN_TAB_SECONDS} seconds.")
+    if end - start > MAX_TAB_SECONDS:
+        raise UserError(f"Choose a part of up to {MAX_TAB_SECONDS // 60} minutes.")
+    return {**job, "start": round(start, 3), "end": round(end, 3)}
 
-    def __init__(self, music: Path, songs: Path, runner=None, prober=probe, extra: Path | None = None, coverer=extract_cover):
+
+def merge_parts(parts: list[dict], new: dict) -> list[dict]:
+    """The new part replaces whatever was written for the same seconds."""
+    kept = [new]
+    for part in parts:
+        for start, end in ((part["start"], min(part["end"], new["start"])), (max(part["start"], new["end"]), part["end"])):
+            if end - start >= 1:
+                kept.append({**part, "start": start, "end": end, "notes": [n for n in part["notes"] if start <= n["t"] < end],
+                             "heard": [n for n in part.get("heard", []) if start <= n[0] < end]})
+    return sorted(kept, key=lambda p: p["start"])
+
+
+class Library:
+    """Song folders on disk plus the job queue. A song's state lives in <songs>/<id>/song.json, its tab in tab.json."""
+
+    def __init__(self, music: Path, songs: Path, runner=None, prober=probe, extra: Path | None = None, coverer=extract_cover,
+                 tab_runner=None):
         self.music, self.songs, self.uploads = music.resolve(), songs.resolve(), songs.resolve() / "uploads"
         self.roots = {"": self.music, UPLOAD_PREFIX: self.uploads}
         if extra:
@@ -99,12 +138,16 @@ class Library:
         self.lock = threading.RLock()
         self.wake = threading.Event()
         self.runner = runner or self.run_separation
+        self.tab_runner = tab_runner or self.run_tab
         self.prober = prober
         self.probes: dict[str, tuple[float, dict]] = {}
         # A job cut off by a restart starts again.
         for song in self.all_songs():
             if song["status"] == "working":
                 self.save({**song, "status": "queued", "progress": 0})
+            tab = self.load_tab(song["id"])
+            if tab["job"] and tab["job"]["status"] == "working":
+                self.save_tab(song["id"], {**tab, "job": {**tab["job"], "status": "queued", "progress": 0}})
 
     # ---- storage
 
@@ -119,14 +162,27 @@ class Library:
         except (OSError, ValueError):
             return None
 
-    def save(self, song: dict) -> dict:
-        folder = self.folder(song["id"])
+    def write(self, sid: str, name: str, data: dict) -> dict:
+        folder = self.folder(sid)
         with self.lock:
             folder.mkdir(parents=True, exist_ok=True)
-            tmp = folder / "song.json.tmp"
-            tmp.write_text(json.dumps(song, indent=1, ensure_ascii=False))
-            tmp.replace(folder / "song.json")
-        return song
+            tmp = folder / f"{name}.tmp"
+            tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+            tmp.replace(folder / name)
+        return data
+
+    def save(self, song: dict) -> dict:
+        return self.write(song["id"], "song.json", song)
+
+    def load_tab(self, sid: str) -> dict:
+        """{"version", "parts": [{start, end, kind, tuning, channel, strings, notes}], "job": the running one or null}"""
+        try:
+            return json.loads((self.folder(sid) / "tab.json").read_text())
+        except (OSError, ValueError):
+            return {"version": 0, "parts": [], "job": None}
+
+    def save_tab(self, sid: str, tab: dict) -> dict:
+        return self.write(sid, "tab.json", tab)
 
     def all_songs(self) -> list[dict]:
         found = (self.load(p.parent.name) for p in self.songs.glob("*/song.json") if SONG_ID.match(p.parent.name))
@@ -205,18 +261,32 @@ class Library:
         self.wake.set()
         return song
 
-    def run_separation(self, song: dict, progress) -> dict:
-        """Runs separate.py; returns what it found (tempo, beats)."""
-        folder = self.folder(song["id"])
-        process = subprocess.Popen(
-            [sys.executable, "-u", str(HERE / "separate.py"), str(self.source(song["file"])), str(folder)],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    def request_tab(self, sid: str, request: dict) -> dict:
+        with self.lock:
+            song = self.load(sid)
+            if not song or song["status"] != "ready":
+                raise UserError("This song is not ready yet.")
+            tab = self.load_tab(sid)
+            if tab["job"] and tab["job"]["status"] != "failed":
+                raise UserError("A tab for this song is already being written.")
+            job = {**tab_job(request, song["duration"]), "status": "queued", "progress": 0, "step": None, "error": None,
+                   "added": time.time()}
+            tab = self.save_tab(sid, {**tab, "job": job})
+        self.wake.set()
+        return tab
+
+    def run_script(self, script: str, args: list, failure: str, progress, step=lambda text: None) -> dict:
+        """Runs separate.py or tab.py; returns its RESULT."""
+        process = subprocess.Popen([sys.executable, "-u", str(HERE / script), *map(str, args)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         result, tail = None, []
         assert process.stdout
         for line in process.stdout:
             line = line.strip()
             if line.startswith("PROGRESS "):
                 progress(float(line.split()[1]))
+            elif line.startswith("STEP "):
+                step(line[len("STEP "):])
             elif line.startswith("RESULT "):
                 result = json.loads(line[len("RESULT "):])
             elif line:
@@ -225,17 +295,41 @@ class Library:
             print("\n".join(tail), flush=True)
             if any("out of memory" in line.lower() for line in tail):
                 raise UserError("The graphics card ran out of memory. Try again when nothing else is using it.")
-            raise UserError("Removing the guitar failed. The server log has the details.")
+            raise UserError(f"{failure} The server log has the details.")
         return result
 
+    def run_separation(self, song: dict, progress) -> dict:
+        """Tempo and beats; the audio goes into the song's folder."""
+        return self.run_script("separate.py", [self.source(song["file"]), self.folder(song["id"])],
+                               "Removing the guitar failed.", progress)
+
+    def run_tab(self, song: dict, job: dict, progress, step) -> dict:
+        """Notes and strings of one part. The work folder is shared: it keeps the stems of the latest part only."""
+        work = self.songs / "tab-work"
+        work.mkdir(exist_ok=True)
+        return self.run_script("tab.py", [self.source(song["file"]), work, *(job[k] for k in ("start", "end", "kind", "tuning", "channel"))],
+                               "Writing the tab failed.", progress, step)
+
     def run_next(self) -> bool:
-        """Processes the oldest queued song. False when the queue is empty."""
+        """Runs the oldest queued job, a song or a tab. False when the queue is empty."""
         with self.lock:
-            song = next((s for s in self.all_songs() if s["status"] == "queued"), None)
-            if song is None:
+            queue = []
+            for song in self.all_songs():
+                tab = self.load_tab(song["id"])
+                if song["status"] == "queued":
+                    queue.append((song["added"], song, None))
+                if tab["job"] and tab["job"]["status"] == "queued":
+                    queue.append((tab["job"]["added"], song, tab))
+            if not queue:
                 return False
-            song = self.save({**song, "status": "working", "progress": 0, "error": None})
-        print(f"start {song['id']}", flush=True)
+            _, song, tab = min(queue, key=lambda entry: entry[0])
+            if tab:
+                job = {**tab["job"], "status": "working", "progress": 0, "error": None}
+                self.save_tab(song["id"], {**tab, "job": job})
+            else:
+                song = self.save({**song, "status": "working", "progress": 0, "error": None})
+        name = f"{song['id']} tab {job['start']}-{job['end']}" if tab else song["id"]
+        print(f"start {name}", flush=True)
         started = time.time()
         last = 0.0
 
@@ -243,16 +337,36 @@ class Library:
             nonlocal last
             if value - last >= 0.005:
                 last = value
-                self.save({**song, "progress": round(value, 3)})
+                if tab:
+                    job["progress"] = round(value, 3)
+                    self.save_tab(song["id"], {**tab, "job": job})
+                else:
+                    self.save({**song, "progress": round(value, 3)})
+
+        def step(text: str):
+            job["step"] = text
+            self.save_tab(song["id"], {**tab, "job": job})
 
         try:
-            result = self.runner(song, progress)
-            self.save({**song, **result, "status": "ready", "progress": 1, "version": int(time.time())})
-            print(f"done {song['id']} in {time.time() - started:.0f} s", flush=True)
-        except Exception as error:  # noqa: BLE001 - one bad song must not stop the queue
+            if tab:
+                result = self.tab_runner(song, job, progress, step)
+                part = {**{k: job[k] for k in ("start", "end", "kind", "tuning", "channel")}, **result}
+                self.save_tab(song["id"], {"version": max(int(time.time()), tab["version"] + 1),
+                                           "parts": merge_parts(tab["parts"], part), "job": None})
+            else:
+                result = self.runner(song, progress)
+                song = self.save({**song, **result, "status": "ready", "progress": 1, "version": int(time.time())})
+                if song["duration"] <= MAX_TAB_SECONDS and not self.load_tab(song["id"])["parts"]:
+                    # Listen to the whole song right away: a first tab, and what lines a real tab up with the recording.
+                    self.request_tab(song["id"], {"start": 0, "end": song["duration"], "kind": "riff"})
+            print(f"done {name} in {time.time() - started:.0f} s", flush=True)
+        except Exception as error:  # noqa: BLE001 - one bad job must not stop the queue
             message = str(error) if isinstance(error, UserError) else "Something went wrong on the server."
-            self.save({**song, "status": "failed", "progress": 0, "error": message})
-            print(f"failed {song['id']}: {error!r}", flush=True)
+            if tab:
+                self.save_tab(song["id"], {**tab, "job": {**job, "status": "failed", "progress": 0, "error": message}})
+            else:
+                self.save({**song, "status": "failed", "progress": 0, "error": message})
+            print(f"failed {name}: {error!r}", flush=True)
         return True
 
     def work_forever(self):
@@ -321,12 +435,14 @@ class Handler(BaseHTTPRequestHandler):
         if match := re.fullmatch(r"/api/covers/([a-z0-9-]+)\.jpg", url.path):
             path = self.library.cover(match[1])
             return self.send_file(path, "image/jpeg") if path else self.reply(404, {"error": "No cover."})
-        match = re.fullmatch(r"/api/songs/([a-z0-9-]+)/(song\.json|backing\.flac|guitar\.flac)", unquote(url.path))
+        match = re.fullmatch(r"/api/songs/([a-z0-9-]+)/(song\.json|tab\.json|backing\.flac|guitar\.flac)", unquote(url.path))
         song = self.library.load(match[1]) if match else None
         if not match or not song:
             return self.reply(404, {"error": "Unknown song."})
         if match[2] == "song.json":
             return self.reply(200, song)
+        if match[2] == "tab.json":
+            return self.reply(200, self.library.load_tab(song["id"]))
         path = self.library.folder(match[1]) / match[2]
         if song["status"] != "ready" or not path.is_file():
             return self.reply(404, {"error": "This song is not ready yet."})
@@ -348,13 +464,23 @@ class Handler(BaseHTTPRequestHandler):
             raise UserError("That file is too big.")
         return int(length)
 
+    def json_body(self) -> dict:
+        try:
+            body = json.loads(self.rfile.read(self.body_length(10_000)))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise UserError("The request could not be read.")
+        return body
+
     def post(self, url):
         if url.path == "/api/songs":
-            try:
-                file = json.loads(self.rfile.read(self.body_length(10_000)))["file"]
-            except (ValueError, KeyError, TypeError):
-                raise UserError("No song was given.") from None
+            file = self.json_body().get("file")
+            if not file:
+                raise UserError("No song was given.")
             return self.reply(200, self.library.request(str(file)))
+        if match := re.fullmatch(r"/api/songs/([a-z0-9-]+)/tab", url.path):
+            return self.reply(200, self.library.request_tab(match[1], self.json_body()))
         if url.path == "/api/uploads":
             name = clean_upload_name(parse_qs(url.query).get("name", [""])[0])
             left = self.body_length(MAX_UPLOAD)

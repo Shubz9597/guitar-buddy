@@ -18,6 +18,7 @@ Outputs go to <work-dir>/<song>/ (default /srv/guitar-buddy/work):
     04_pyin.csv          pYIN pitch track of the guitar stem               (cached)
     05_beats.json        tempo + beat times from the drums stem            (cached)
     06_notes.csv         final notes: time, pitch, string, fret, flags     (rebuilt every run)
+    06_notes.json        the notes in the tab with exact times, for the app (rebuilt every run)
     06_tab.txt, 06_tab.mid
     07_report.md         stats, vocal check, score against a reference tab (rebuilt every run)
 
@@ -397,6 +398,13 @@ def build_tab(out: Path, seg_start, seg_end, kind, tuning, clip_start, stems: Pa
             w.writerow([tc.fmt_time(n["t"]), round(n["end"] - n["t"], 3), tc.midi_to_name(n["midi"]), n["midi"],
                         n.get("string", ""), n.get("fret", ""), n.get("bend_to") or "", n["amp"],
                         n.get("pyin_midi", ""), " ".join(n["flags"])])
+
+    # Exact times for the app (server/play/tab.py); the csv rounds them to 0.1 s for reading.
+    (out / "06_notes.json").write_text(json.dumps([
+        {"t": round(n["t"], 3), "end": round(n["end"], 3), "midi": n["midi"], "string": n["string"], "fret": n["fret"],
+         "bend": n["bend_to"] - n["midi"] if n.get("bend_to") else 0,
+         "unsure": any(f in tc.UNCERTAIN for f in n["flags"])}
+        for n in sorted(final, key=lambda n: (n["t"], n["string"]))]))
 
     try:
         import pretty_midi

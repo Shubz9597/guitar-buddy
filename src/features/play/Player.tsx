@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Control, Segmented, Slider } from "../../components/controls";
 import { CloseIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon } from "../../components/icons";
-import type { LoadedSong } from "./bridge";
+import type { LoadedSong, PlayBridge } from "./bridge";
 import { SongPlayer, type CountInMode, type PlayerPhase, type PlayerSettings } from "./player";
 import { DEFAULT_PRACTICE, type PlaySettings, type SongPractice } from "./settings";
 import { clampLoop, clampRate, formatTime, MAX_RATE, MIN_LOOP, MIN_RATE, type Loop } from "./transport";
+import { SongTabSection } from "./SongTabSection";
 import { Waveform } from "./Waveform";
 
 const SPEEDS = [50, 60, 70, 80, 90, 100].map((value) => ({ value, label: `${value}%` }));
@@ -30,10 +31,12 @@ const isTyping = (target: EventTarget | null) =>
 
 /** Owns the audio of one opened song. Mount it with key={song.id}. */
 export function Player({
+  bridge,
   loaded,
   settings,
   onSettings,
 }: {
+  bridge: PlayBridge;
   loaded: LoadedSong;
   settings: PlaySettings;
   onSettings: Dispatch<SetStateAction<PlaySettings>>;
@@ -130,46 +133,47 @@ export function Player({
   return (
     <>
       <Waveform player={player} loop={loop} span={zoom || null} onSeek={(time) => player.seek(time)} onLoop={setLoop} />
-
-      <div className="play-row play-row--transport">
-        <button
-          type="button"
-          className="go play-go"
-          data-running={running}
-          aria-label={running ? "Pause" : "Play"}
-          title={running ? "Pause (space)" : "Play (space)"}
-          onClick={() => {
-            if (running) player.pause();
-            else player.play().catch(() => setError("The sound output could not be started."));
-          }}
-        >
-          {running ? <PauseIcon /> : <PlayIcon />}
-        </button>
-        <div className="play-clock">
-          <span className="num play-clock__now" ref={clockRef} />
-          <span className="muted num">
-            {phase === "counting" ? "Count-in…" : `of ${formatTime(player.duration)}`}
-          </span>
-        </div>
-        <Control label="Speed" className="play-speed">
-          <div className="play-speed__row">
-            <output className="num play-speed__value">{Math.round(rate * 100)}%</output>
-            <Slider
-              label="Speed"
+      <SongTabSection bridge={bridge} song={song} player={player} loop={loop}>
+        <div className="play-row play-row--transport">
+          <button
+            type="button"
+            className="go play-go"
+            data-running={running}
+            aria-label={running ? "Pause" : "Play"}
+            title={running ? "Pause (space)" : "Play (space)"}
+            onClick={() => {
+              if (running) player.pause();
+              else player.play().catch(() => setError("The sound output could not be started."));
+            }}
+          >
+            {running ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <div className="play-clock">
+            <span className="num play-clock__now" ref={clockRef} />
+            <span className="muted num">
+              {phase === "counting" ? "Count-in…" : `of ${formatTime(player.duration)}`}
+            </span>
+          </div>
+          <Control label="Speed" className="play-speed">
+            <div className="play-speed__row">
+              <output className="num play-speed__value">{Math.round(rate * 100)}%</output>
+              <Slider
+                label="Speed"
+                value={Math.round(rate * 100)}
+                min={MIN_RATE * 100}
+                max={MAX_RATE * 100}
+                onChange={(value) => change({ rate: clampRate(value / 100) })}
+              />
+            </div>
+            <Segmented
+              label="Speed presets"
               value={Math.round(rate * 100)}
-              min={MIN_RATE * 100}
-              max={MAX_RATE * 100}
+              options={SPEEDS}
               onChange={(value) => change({ rate: clampRate(value / 100) })}
             />
-          </div>
-          <Segmented
-            label="Speed presets"
-            value={Math.round(rate * 100)}
-            options={SPEEDS}
-            onChange={(value) => change({ rate: clampRate(value / 100) })}
-          />
-        </Control>
-      </div>
+          </Control>
+        </div>
+      </SongTabSection>
 
       <div className="play-row play-row--mix">
         <Control className="play-guitar" label={<Level name="Original guitar" value={guitar} zero="removed" />}>

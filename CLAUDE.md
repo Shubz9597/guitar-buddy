@@ -43,6 +43,9 @@ src/features/play/               Play Along tool (see "Play Along" below)
   player.ts                      SongPlayer: backing + guitar in sync, live slowdown, loops, count-in
   transport.ts, settings.ts      pure timing maths; per-song saved settings
   PlayAlong.tsx, SongList.tsx, Player.tsx, Waveform.tsx, Cover.tsx (album art from the song files)
+  SongTabSection.tsx, TabLane.tsx  the tab scrolling in time with the song; AddTab, RealTabFoot, WriteTab are its panels
+  tabFile.ts, textTab.ts         Guitar Pro file / pasted text tab -> notes; align.ts finds their times in the recording
+  realTab.ts, tab.ts             the owner's tab per song (IndexedDB); types of the server's generated tab
 src/features/tabs/               Tabs tool (see "Tabs page" below)
   engine.ts                      alphaTab setup, sound mix, which staves to draw
   score.ts, marks.ts             file -> score; which playing signs a part uses, tuning text
@@ -50,7 +53,7 @@ src/features/tabs/               Tabs tool (see "Tabs page" below)
   Tabs.tsx, TabPlayer.tsx, example.ts (our own practice piece in alphaTex)
 electron/play-server.cjs         client for the song server; keeps finished songs in userData/play-songs
 server/play/                     the song server on the homeserver: server.py (stdlib HTTP + one-job queue),
-                                 separate.py (guitar removal + beats), run.sh, Dockerfile, test_server.py
+                                 separate.py (guitar removal + beats), tab.py (runs the tab generator), run.sh, Dockerfile, test_server.py
 src/features/tone/               Tone tool: GLM research of a song's guitar tone -> plugin recipe
   research.ts                    tool-calling loop (search_web, read_page), facts checklist, follow-up round, fix runs
   recipe.ts, catalog.ts          recipe schema, owner's plugin catalog + PLUGIN_NOTES
@@ -88,13 +91,20 @@ These override `docs/product-spec.md` where they differ.
 
 ## Play Along (2026-12-25)
 
-- **Run it** (homeserver): `server/play/run.sh` builds the image, downloads and checks the weights if missing, and (re)starts the container `guitar-buddy-play` (comes back after a reboot). `run.sh stop`, `run.sh logs`. `server.py`/`separate.py` are mounted, not baked in: after changing them, run `run.sh` again.
+- **Run it** (homeserver): `server/play/run.sh` builds the image, downloads and checks the weights if missing, and (re)starts the container `guitar-buddy-play` (comes back after a reboot). `run.sh stop`, `run.sh logs`. `server.py`/`separate.py`/`tab.py` and `server/testrun` are mounted, not baked in: after changing them, run `run.sh` again.
 - **Network:** port 8790 on 127.0.0.1 and the Tailscale address only. Requests need the header `X-Guitar-Buddy: 1` and a known Host name (stops web pages from using it). There is no login: anyone on the owner's tailnet can use it.
 - **App side:** `http://homeserver:8790` by default; override with `GUITAR_BUDDY_SERVER` in the environment or `.env`. A song downloads once and then plays offline.
 - **Files:** songs come from two read-only folders, the downloads folder above and Navidrome's library `/mnt/workspace/music-server/music` (empty on 2026-12-25; its files get the prefix `library:`), or are uploaded from the PC. Results are in `/srv/guitar-buddy/songs/<id>/` (`song.json`, `backing.flac`, `guitar.flac`).
 - **Model:** BS-RoFormer-SW (6 stems) through `bs-roformer-infer` (MIT, pinned commit). The licence of the weights is unknown: personal use only, never redistribute them. backing = original - guitar with one gain for both files, so backing + guitar is the original again.
 - **Player:** at 100% speed plain AudioBufferSources play (Signalsmith changes the waveform even at rate 1); below that, Signalsmith Stretch (`signalsmith-stretch`, MIT, AudioWorklet) stretches one 4-channel stream so backing and guitar stay in step. Its quirks: only one future scheduled change at a time (use `output`, not `outputTime`), one single buffer, and it needs `numberOfInputs: 1`.
 - **Models compared (Dec 2026)**, tab scores as found / real / string+fret: DeFormer small instead of Demucs gave CN 74/86/84, GC 82/78/69, SMO 55/82/51 against Demucs 79/72/83, 94/68/77, 56/82/54, at 18-55 min per clip on the 4 GB GPU. BS-RoFormer-SW stems gave CN 69/80/70, GC 79/75/67, SMO 60/80/52. So **Demucs stays for tabs, BS-RoFormer is for listening**: the owner preferred its sound.
+
+## Tabs in Play Along (2026-12-25)
+
+- **The owner's order: a real tab first, the generator only as the backup** ("generated tabs are not good"). A real tab is a Guitar Pro/MusicXML file or a text tab pasted from a tab site; it stays in IndexedDB on the PC.
+- **Lining up:** `align.ts` matches the tab's pitches in order with the notes the server heard (`heard` in `tab.json`), so wrong single notes hardly matter; tabs without a match are refused (`MIN_FOUND`). Files also use their rhythm, text tabs only the order. Measured: Shesmovedon's 31 bars came out at 3.385 s per bar (3.380 at 71 bpm); Comfortably Numb's solo was found by itself in the whole song, about 60% of its notes within 0.1 s of the solo-only pass, the rest up to 1-2 s apart where the fan tab and the recording differ. Weighing busy chords less did not help. The player can shift the tab by hand and limit it to the loop.
+- **Generator on the server:** `tab.py` runs `testrun/run.py` + MuScriptor inside the play container (same notes as `docker-run.sh`; MuScriptor offline from `models/hf-cache`, no token). `POST /api/songs/<id>/tab` for one part, in the same one-job queue; a new part replaces the old notes there. After a song's guitar is removed, the whole song is listened to by itself (kind `riff`). About 1.5 min for a 30 s solo, 13 min for a 6:22 song (MuScriptor 9, pYIN 3). Splitting pYIN over processes was not faster.
+- **No open library of real song tabs exists** (searched 2026-12-25): tabs are copyrighted, so GitHub has players and parsers, not tabs. DadaGP (26k Guitar Pro files) is on request for research only.
 
 ## Tabs page (2026-12-25)
 

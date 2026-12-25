@@ -72,14 +72,38 @@ class PlayServer {
     return songs.filter(Boolean);
   }
 
-  async prepare(file) {
-    return (
-      await this.request("/api/songs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file }),
-      })
-    ).json();
+  async post(apiPath, body) {
+    const response = await this.request(apiPath, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return response.json();
+  }
+
+  prepare(file) {
+    return this.post("/api/songs", { file });
+  }
+
+  /** The tab written from the recording. Kept on this PC, so it is there when the server is off. */
+  async tab(id) {
+    const saved = path.join(`${this.cacheDir}-tabs`, `${checkId(id)}.json`);
+    try {
+      const tab = await (await this.request(`/api/songs/${id}/tab.json`)).json();
+      if (tab.parts.length > 0) {
+        await fsp.mkdir(path.dirname(saved), { recursive: true });
+        await fsp.writeFile(saved, JSON.stringify(tab));
+      }
+      return tab;
+    } catch (error) {
+      if (!error.offline) throw error;
+      const tab = await fsp.readFile(saved, "utf8").then(JSON.parse).catch(() => ({ version: 0, parts: [] }));
+      return { ...tab, job: null, offline: true };
+    }
+  }
+
+  async writeTab(id, request) {
+    return this.post(`/api/songs/${checkId(id)}/tab`, request);
   }
 
   async upload(filePath) {

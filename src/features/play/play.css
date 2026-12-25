@@ -130,6 +130,122 @@
   touch-action: none;
 }
 
+/* The tab written from the recording. */
+.play-tab {
+  display: grid;
+  gap: 14px;
+}
+
+.play-tab > .seg {
+  justify-self: start;
+}
+
+.play-tab__name {
+  display: grid;
+  align-items: center;
+  height: 38px;
+}
+
+.play-tab__intro {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.play-tab__intro .button {
+  margin-top: 6px;
+}
+
+.play-tab__lane {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  cursor: grab;
+  touch-action: none;
+}
+
+.play-tab__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.play-tab__foot p {
+  max-width: 62ch;
+  font-size: 13px;
+}
+
+.play-tab__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.play-tab__panel textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: 12.5px/1.45 "JetBrains Mono Variable", monospace;
+  white-space: pre;
+  resize: vertical;
+}
+
+.play-tab__panel .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.play-tab__choices select {
+  width: auto;
+  max-width: 260px;
+}
+
+.play-tab__only {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+}
+
+.play-tab__only input {
+  accent-color: var(--text);
+}
+
+.play-tab__job {
+  display: grid;
+  gap: 10px;
+}
+
+.play-tab__panel {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.play-tab__panel p {
+  max-width: 66ch;
+}
+
+.play-tab__choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px 24px;
+}
+
 .play-row {
   display: grid;
   gap: 24px;
@@ -341,6 +457,14 @@
 }
 
 @media (max-width: 700px) {
+  .play-tab__foot {
+    flex-wrap: wrap;
+  }
+
+  .play-tab__actions {
+    justify-content: flex-start;
+  }
+
   .cover--large {
     width: 84px;
     height: 84px;

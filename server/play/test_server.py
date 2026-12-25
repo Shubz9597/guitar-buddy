@@ -34,7 +34,15 @@ class Base(unittest.TestCase):
 
     def make(self):
         return s.Library(self.root / "music", self.root / "songs", lambda song, p: self.runner(song, p), fake_probe,
-                         self.root / "extra", self.fake_cover)
+                         self.root / "extra", self.fake_cover, lambda *args: self.tab_runner(*args))
+
+    def tab_runner(self, song, job, progress, step):
+        step("Listening for notes")
+        progress(0.5)
+        self.assertEqual(self.lib.load_tab(song["id"])["job"]["step"], "Listening for notes")
+        times = [job["start"], (job["start"] + job["end"]) / 2]
+        return {"strings": [40, 45, 50, 55, 59, 64], "notes": [{"t": t, "end": t + 0.5, "string": 0, "fret": 3} for t in times],
+                "heard": [[t, 43] for t in times]}
 
     def fake_cover(self, source, target):
         if source.name == "Other.flac":
@@ -57,6 +65,10 @@ class LibraryTest(Base):
         self.assertTrue(self.lib.run_next())
         done = self.lib.load(song["id"])
         self.assertEqual((done["status"], done["tempo"], done["beats"]), ("ready", 120.0, [0.5, 1.0]))
+        # The first tab follows by itself.
+        self.assertTrue(self.lib.run_next())
+        part, = self.lib.load_tab(song["id"])["parts"]
+        self.assertEqual((part["start"], part["end"], part["kind"]), (0, 200, "riff"))
         self.assertFalse(self.lib.run_next())
         # Asking again does not redo finished work.
         self.assertEqual(self.lib.request("Album/Song.flac")["status"], "ready")
@@ -110,6 +122,59 @@ class LibraryTest(Base):
         self.assertRegex(s.song_id("a", "???"), s.SONG_ID)
 
 
+class TabTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.sid = self.lib.request("Album/Song.flac")["id"]
+
+    def make_song(self):
+        """A ready song without a tab."""
+        self.lib.run_next()
+        (self.lib.folder(self.sid) / "tab.json").unlink()
+
+    def test_parts_are_written_and_replaced(self):
+        with self.assertRaises(s.UserError):
+            self.lib.request_tab(self.sid, {"start": 0, "end": 100})  # its guitar is still being removed
+        self.make_song()
+        self.lib.request_tab(self.sid, {"start": 0, "end": 100, "kind": "riff"})
+        with self.assertRaises(s.UserError):
+            self.lib.request_tab(self.sid, {"start": 0, "end": 100})
+        self.assertTrue(self.lib.run_next())
+        first = self.lib.load_tab(self.sid)
+        self.assertEqual((first["job"], len(first["parts"])), (None, 1))
+        self.lib.request_tab(self.sid, {"start": 40, "end": 60, "tuning": "drop-d"})
+        self.lib.run_next()
+        second = self.lib.load_tab(self.sid)
+        self.assertGreater(second["version"], first["version"])
+        self.assertEqual([(p["start"], p["end"], p["kind"], [n["t"] for n in p["notes"]], len(p["heard"]))
+                          for p in second["parts"]],
+                         [(0, 40, "riff", [0], 1), (40, 60, "lead", [40, 50], 2), (60, 100, "riff", [], 0)])
+
+    def test_a_failed_tab_keeps_the_old_one(self):
+        self.make_song()
+        self.lib.request_tab(self.sid, {"start": 0, "end": 10})
+        self.lib.run_next()
+        self.tab_runner = lambda *args: 1 / 0
+        self.lib.request_tab(self.sid, {"start": 0, "end": 20})
+        self.lib.run_next()
+        tab = self.lib.load_tab(self.sid)
+        self.assertEqual((tab["job"]["status"], len(tab["parts"][0]["notes"])), ("failed", 2))
+        self.assertEqual(self.lib.request_tab(self.sid, {"start": 0, "end": 20})["job"]["status"], "queued")
+
+    def test_an_interrupted_tab_starts_again(self):
+        self.make_song()
+        tab = self.lib.request_tab(self.sid, {"start": 0, "end": 10})
+        self.lib.save_tab(self.sid, {**tab, "job": {**tab["job"], "status": "working"}})
+        self.assertEqual(self.make().load_tab(self.sid)["job"]["status"], "queued")
+
+    def test_requests_are_checked(self):
+        for bad in ({}, {"start": 5, "end": 5}, {"start": "x", "end": 9}, {"start": float("nan"), "end": 9}, {"start": 0, "end": 9, "tuning": "--device"},
+                    {"start": 0, "end": 9, "kind": "x"}, {"start": 0, "end": 9, "kind": []}, {"start": 0, "end": 900}):
+            with self.assertRaises(s.UserError, msg=str(bad)):
+                s.tab_job(bad, 1000)
+        self.assertEqual(s.tab_job({"start": -4, "end": 99}, 50)["end"], 50)
+
+
 class HttpTest(Base):
     def setUp(self):
         super().setUp()
@@ -138,6 +203,12 @@ class HttpTest(Base):
         self.assertEqual(self.call("GET", f"/api/songs/{song['id']}/backing.flac"), (200, b"backing.flac"))
         self.assertEqual(self.call("GET", f"/api/songs/{song['id']}/song.json")[1]["beats"], [0.5, 1.0])
         self.assertNotIn("beats", self.call("GET", "/api/state")[1]["songs"][0])
+        self.lib.run_next()  # its first tab
+        status, tab = self.call("POST", f"/api/songs/{song['id']}/tab", json.dumps({"start": 1, "end": 9}))
+        self.assertEqual((status, tab["job"]["status"]), (200, "queued"))
+        self.lib.run_next()
+        self.assertEqual(len(self.call("GET", f"/api/songs/{song['id']}/tab.json")[1]["parts"]), 3)  # before, 1-9, after
+        self.assertEqual(self.call("POST", "/api/songs/unknown/tab", json.dumps({"start": 1, "end": 9}))[0], 400)
 
     def test_upload(self):
         status, song = self.call("POST", "/api/uploads?name=My%20Song.mp3", b"audio" * 1000)
