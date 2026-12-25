@@ -44,6 +44,8 @@ export interface LoadedSong {
 export interface PlayBridge {
   state(): Promise<PlayState>;
   prepare(file: string): Promise<PlaySong>;
+  /** The album cover (JPEG), or null without one. */
+  cover(id: string): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Asks for a file and sends it to the server; null when the dialog was closed. */
   upload(): Promise<PlaySong | null>;
   load(id: string): Promise<LoadedSong>;

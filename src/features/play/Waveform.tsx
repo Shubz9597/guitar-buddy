@@ -37,7 +37,7 @@ export function Waveform({
     const context = canvas?.getContext("2d");
     if (!canvas || !context) return;
     const color = (name: string) => getComputedStyle(canvas).getPropertyValue(name).trim();
-    const colors = { backing: "#4a505a", guitar: color("--accent"), text: color("--text-3"), line: color("--line"), head: color("--text") };
+    const colors = { backing: "#625d58", guitar: color("--accent"), text: color("--text-3"), line: color("--line"), head: color("--text") };
     let frame = 0;
     let painted = "";
 

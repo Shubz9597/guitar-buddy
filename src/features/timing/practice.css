@@ -40,9 +40,10 @@
 
 /* ---------- Tap tempo ---------- */
 
-.tempo__tap {
-  height: 30px;
-  padding: 0 10px;
+.tempo .tempo__tap {
+  height: 34px;
+  padding: 0 14px;
+  background: var(--panel-raised);
   font-size: 13px;
 }
 
@@ -85,61 +86,6 @@
   margin: 0;
   font-size: 15px;
   font-weight: 650;
-}
-
-.switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 2px;
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.switch[aria-checked="true"] {
-  color: var(--text);
-}
-
-.switch__track {
-  position: relative;
-  width: 34px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--panel-raised);
-  border: 1px solid var(--line-strong);
-  transition: background 120ms;
-}
-
-.switch__thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--text-2);
-  transition: transform 120ms, background 120ms;
-}
-
-.switch[aria-checked="true"] .switch__track {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.switch[aria-checked="true"] .switch__thumb {
-  transform: translateX(14px);
-  background: var(--accent-ink);
-}
-
-.switch:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 
 .riff-count {
@@ -188,16 +134,17 @@
   display: flex;
   gap: 3px;
   padding: 3px;
-  border-radius: 10px;
+  flex: 1;
+  border-radius: 12px;
   background: var(--panel-sunken);
-  border: 1px solid var(--line);
 }
 
 .riff-step {
-  width: 30px;
+  flex: 1;
+  min-width: 24px;
   height: 40px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   background: var(--panel-raised);
   color: var(--text-3);
   font-size: 12.5px;

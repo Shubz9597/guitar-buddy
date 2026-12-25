@@ -5,6 +5,7 @@ export class PlayServer {
   constructor(options: { url: string; cacheDir: string });
   state(): Promise<PlayState>;
   prepare(file: string): Promise<PlaySong>;
+  cover(id: string): Promise<Buffer | null>;
   upload(filePath: string): Promise<PlaySong>;
   load(
     id: string,

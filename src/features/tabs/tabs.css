@@ -1,0 +1,311 @@
+/* ---------- Tabs ---------- */
+
+.tab-find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 32px;
+  padding: 24px;
+}
+
+.tab-find .muted {
+  margin-top: 6px;
+}
+
+.tab-find__form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 18px;
+  border-radius: var(--pill);
+  background: var(--panel-sunken);
+}
+
+.tab-find__form:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.tab-find__form svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+
+.tab-find__form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 15px;
+}
+
+.tab-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tab-list li {
+  position: relative;
+}
+
+.tab-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+  transition: background 140ms;
+}
+
+.tab-tile:hover {
+  background: var(--panel-raised);
+}
+
+.tab-tile__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tab-tile__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.tab-tile__text {
+  display: grid;
+  min-width: 0;
+}
+
+.tab-tile__title {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.tab-tile:has(+ .tab-list__remove) {
+  padding-right: 54px;
+}
+
+.tab-list__remove {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  background: none;
+  transform: translateY(-50%);
+}
+
+.tab-drop {
+  position: fixed;
+  z-index: 50;
+  inset: 16px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 24px;
+  background: rgb(19 18 20 / 88%);
+  font-family: var(--serif);
+  font-size: 40px;
+  pointer-events: none;
+}
+
+/* ---------- One tab ---------- */
+
+.tab-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.tab-head__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tab-head .display {
+  font-size: 38px;
+}
+
+.tab-head__part {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tab-head__part select {
+  width: auto;
+  max-width: 220px;
+}
+
+.tab-card {
+  display: grid;
+  overflow: hidden;
+}
+
+.tab-sheet {
+  position: relative;
+  height: max(260px, calc(100dvh - 430px));
+  padding: 20px 20px 0;
+  overflow: hidden auto;
+}
+
+/* alphaTab's own cursor, selection and highlight elements. */
+.tab-sheet .at-cursor-bar {
+  border-radius: 8px;
+  background: rgb(247 244 239 / 6%);
+}
+
+.tab-sheet .at-cursor-beat {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.tab-sheet .at-selection div {
+  background: rgb(255 138 61 / 16%);
+}
+
+.tab-sheet .at-highlight,
+.tab-sheet .at-highlight * {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.tab-dock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 32px;
+  padding: 18px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.tab-dock__transport {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tab-dock__where {
+  display: grid;
+  min-width: 104px;
+}
+
+.tab-dock__bpm {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.tab-dock__bpm small {
+  color: var(--text-3);
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+.tab-dock__speed .seg__btn {
+  flex: 1;
+  height: 30px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.tab-dock__mix {
+  display: grid;
+  gap: 4px;
+}
+
+.tab-dock__mix .control {
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: center;
+}
+
+.tab-dock__more {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+}
+
+.tab-dock__more > :last-child {
+  margin-left: auto;
+}
+
+.tab-marks dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px 28px;
+  margin: 14px 0 0;
+}
+
+.tab-marks dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 550;
+}
+
+.tab-marks__sign {
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: var(--panel-raised);
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tab-marks dd {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+@media (max-width: 1080px) {
+  .tab-dock {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .tab-dock__mix {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .tab-dock__mix .control {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .tab-find,
+  .tab-dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tab-head {
+    flex-wrap: wrap;
+  }
+
+  .tab-dock__more > :last-child {
+    margin-left: 0;
+  }
+}

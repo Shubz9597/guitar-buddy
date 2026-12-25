@@ -42,7 +42,12 @@ src/features/timing/             Timing/Practice tool
 src/features/play/               Play Along tool (see "Play Along" below)
   player.ts                      SongPlayer: backing + guitar in sync, live slowdown, loops, count-in
   transport.ts, settings.ts      pure timing maths; per-song saved settings
-  PlayAlong.tsx, SongList.tsx, Player.tsx, Waveform.tsx
+  PlayAlong.tsx, SongList.tsx, Player.tsx, Waveform.tsx, Cover.tsx (album art from the song files)
+src/features/tabs/               Tabs tool (see "Tabs page" below)
+  engine.ts                      alphaTab setup, sound mix, which staves to draw
+  score.ts, marks.ts             file -> score; which playing signs a part uses, tuning text
+  store.ts, settings.ts          opened tab files (IndexedDB); saved speeds and volumes
+  Tabs.tsx, TabPlayer.tsx, example.ts (our own practice piece in alphaTex)
 electron/play-server.cjs         client for the song server; keeps finished songs in userData/play-songs
 server/play/                     the song server on the homeserver: server.py (stdlib HTTP + one-job queue),
                                  separate.py (guitar removal + beats), run.sh, Dockerfile, test_server.py
@@ -86,10 +91,21 @@ These override `docs/product-spec.md` where they differ.
 - **Run it** (homeserver): `server/play/run.sh` builds the image, downloads and checks the weights if missing, and (re)starts the container `guitar-buddy-play` (comes back after a reboot). `run.sh stop`, `run.sh logs`. `server.py`/`separate.py` are mounted, not baked in: after changing them, run `run.sh` again.
 - **Network:** port 8790 on 127.0.0.1 and the Tailscale address only. Requests need the header `X-Guitar-Buddy: 1` and a known Host name (stops web pages from using it). There is no login: anyone on the owner's tailnet can use it.
 - **App side:** `http://homeserver:8790` by default; override with `GUITAR_BUDDY_SERVER` in the environment or `.env`. A song downloads once and then plays offline.
-- **Files:** songs come from the music folder (read-only) or are uploaded from the PC. Results are in `/srv/guitar-buddy/songs/<id>/` (`song.json`, `backing.flac`, `guitar.flac`).
+- **Files:** songs come from two read-only folders, the downloads folder above and Navidrome's library `/mnt/workspace/music-server/music` (empty on 2026-12-25; its files get the prefix `library:`), or are uploaded from the PC. Results are in `/srv/guitar-buddy/songs/<id>/` (`song.json`, `backing.flac`, `guitar.flac`).
 - **Model:** BS-RoFormer-SW (6 stems) through `bs-roformer-infer` (MIT, pinned commit). The licence of the weights is unknown: personal use only, never redistribute them. backing = original - guitar with one gain for both files, so backing + guitar is the original again.
 - **Player:** at 100% speed plain AudioBufferSources play (Signalsmith changes the waveform even at rate 1); below that, Signalsmith Stretch (`signalsmith-stretch`, MIT, AudioWorklet) stretches one 4-channel stream so backing and guitar stay in step. Its quirks: only one future scheduled change at a time (use `output`, not `outputTime`), one single buffer, and it needs `numberOfInputs: 1`.
 - **Models compared (Dec 2026)**, tab scores as found / real / string+fret: DeFormer small instead of Demucs gave CN 74/86/84, GC 82/78/69, SMO 55/82/51 against Demucs 79/72/83, 94/68/77, 56/82/54, at 18-55 min per clip on the 4 GB GPU. BS-RoFormer-SW stems gave CN 69/80/70, GC 79/75/67, SMO 60/80/52. So **Demucs stays for tabs, BS-RoFormer is for listening**: the owner preferred its sound.
+
+## Tabs page (2026-12-25)
+
+- Opens Guitar Pro (.gp to .gp5, .gpx), MusicXML and Capella files with **alphaTab** (`@coderline/alphatab`, MPL-2.0, used unmodified): scrolling tab, 25-125% speed, metronome, count-in, drag to loop, volume per part, and an explanation of the signs the part uses. Files stay in the app's own IndexedDB on the PC and are never uploaded or committed.
+- **Songsterr has no API for the notes.** Its official MCP server (https://www.songsterr.com/mcp) gives song details and links only, and its terms (read 2026-12-25) forbid tools or AI agents that work around Plus features or download in bulk. Personal Guitar Pro downloads need Songsterr Plus. So the app only opens Songsterr's search in the browser. Do not scrape it.
+- alphaTab draws a small "alphaTab.net" credit on tabs over 10 bars. Its makers require it to stay visible.
+- `engine.ts` sets `webPlatform` by hand: from a `file://` page alphaTab does not recognise itself as a module and cannot find its worker.
+
+## Look (2026-12-25)
+
+"Listening room": near-black, warm ivory text, ivory pills for the main action, Instrument Serif for page and song titles, album covers for colour. Ideas come from the Suno analysis in github.com/VoltAgent/awesome-design-md, which the owner pointed to; do not copy Suno's brand or commit that file. **Orange only means guitar or beat.** Colours are variables at the top of `src/styles.css`; use those. Sidebar on wide windows, bottom bar under 860 px.
 
 ## Server plan
 

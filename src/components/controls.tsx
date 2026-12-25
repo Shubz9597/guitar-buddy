@@ -101,3 +101,14 @@ export function Control({ label, children, className }: { label: ReactNode; chil
     </div>
   );
 }
+
+export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} className="switch" onClick={() => onChange(!checked)}>
+      <span className="switch__track" aria-hidden="true">
+        <span className="switch__thumb" />
+      </span>
+      {label}
+    </button>
+  );
+}

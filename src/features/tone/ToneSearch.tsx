@@ -196,15 +196,17 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
         <h1 className="page__title">Tone</h1>
         <div className="page__tools">
           <span className="chip" title={catalog ? catalog.map((p) => p.fx.replace(/^\w+:\s*/, "")).join("\n") : undefined}>
-            <span className="dot" data-status={catalog ? "live" : catalog === null ? "error" : "starting"} />
+            <span className="dot" data-status={catalog ? "live" : catalog === null ? "off" : "starting"} />
             <span className="chip__text">{scanning ? "Scanning in REAPER…" : pluginStatus}</span>
           </span>
-          <button type="button" className="button" disabled={scanning} onClick={() => void scanPlugins()} title="Reads every setting of your guitar plugins through REAPER">
-            <RefreshIcon />
-            {catalog ? "Rescan" : "Scan plugins"}
-          </button>
+          {catalog && (
+            <button type="button" className="button" disabled={scanning} onClick={() => void scanPlugins()} title="Reads every setting of your guitar plugins through REAPER">
+              <RefreshIcon />
+              Rescan
+            </button>
+          )}
           <span className="chip" title={library?.folders.length ? `Captures and IRs from:\n${library.folders.join("\n")}` : "No capture folders yet"}>
-            <span className="dot" data-status={library ? (library.captures.length ? "live" : "error") : "starting"} />
+            <span className="dot" data-status={library ? (library.captures.length ? "live" : "off") : "starting"} />
             <span className="chip__text">
               {library ? `${library.captures.length} captures, ${library.irs.length} IRs` : "Reading captures…"}
             </span>
@@ -217,25 +219,6 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
 
       <div className="tone__layout">
         <div className="tone__main">
-          {status && !status.hasKey && (
-            <div className="alert" role="alert">
-              Add your Z.ai key to the .env file next to package.json (ZAI_API_KEY=…), then restart the app.
-            </div>
-          )}
-          {status && !status.reaper && (
-            <div className="alert" role="alert">
-              REAPER isn't installed in Program Files, so tones can be found and saved as scripts but not sent to REAPER.
-            </div>
-          )}
-          {catalog === null && (
-            <div className="alert" role="alert">
-              <span>Scan your plugins once so tones use the knobs you own. REAPER adds a hidden track for a few seconds.</span>
-              <button type="button" className="button" disabled={scanning} onClick={() => void scanPlugins()}>
-                Scan plugins
-              </button>
-            </div>
-          )}
-
           <form className="card finder" onSubmit={search}>
             <SearchIcon className="finder__icon" />
             <SongPicker key={seed.n} initialText={seed.text} selected={song} disabled={false} onSelect={setSong} find={findSongs} />
@@ -250,6 +233,43 @@ function ToneSearchDesktop({ bridge }: { bridge: ToneBridge }) {
               </button>
             )}
           </form>
+
+          {((status && !(status.hasKey && status.reaper)) || catalog === null) && (
+            <section className="card setup" role="status" aria-labelledby="tone-setup">
+              <h2 id="tone-setup" className="section-title">
+                Before the first search
+              </h2>
+              <ul>
+                {status && !status.hasKey && (
+                  <li>
+                    <span>
+                      <strong>Add your Z.ai key</strong>
+                      Put ZAI_API_KEY=… in the .env file next to package.json, then restart the app.
+                    </span>
+                  </li>
+                )}
+                {status && !status.reaper && (
+                  <li>
+                    <span>
+                      <strong>Install REAPER</strong>
+                      It isn't in Program Files. Without it, tones can be found and saved as scripts but not sent to REAPER.
+                    </span>
+                  </li>
+                )}
+                {catalog === null && (
+                  <li>
+                    <span>
+                      <strong>Scan your plugins once</strong>
+                      Tones then use the knobs you own. REAPER adds a hidden track for a few seconds.
+                    </span>
+                    <button type="button" className="button" disabled={scanning} onClick={() => void scanPlugins()}>
+                      Scan plugins
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </section>
+          )}
 
           {notice && (
             <div className="alert" role="alert">

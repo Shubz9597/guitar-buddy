@@ -13,7 +13,7 @@ function createWindow() {
     minWidth: 420,
     minHeight: 600,
     autoHideMenuBar: true,
-    backgroundColor: "#0d0e10",
+    backgroundColor: "#0b0a0b",
     title: "Guitar Buddy",
     webPreferences: {
       contextIsolation: true,
@@ -315,6 +315,7 @@ function registerPlayIpc() {
   });
   ipcMain.handle("play:state", () => server.state());
   ipcMain.handle("play:prepare", (_event, file) => server.prepare(String(file)));
+  ipcMain.handle("play:cover", (_event, id) => server.cover(String(id)));
   ipcMain.handle("play:load", (event, id) =>
     server.load(String(id), (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send("play:progress", String(id), progress);

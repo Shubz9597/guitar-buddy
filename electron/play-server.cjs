@@ -38,7 +38,9 @@ class PlayServer {
     }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.error ?? `The song server answered with an error (${response.status}).`);
+      const error = new Error(body.error ?? `The song server answered with an error (${response.status}).`);
+      error.status = response.status;
+      throw error;
     }
     return response;
   }
@@ -93,6 +95,23 @@ class PlayServer {
       15 * 60_000,
     );
     return response.json();
+  }
+
+  /** The album cover as a JPEG, or null when the song has none. Kept on this PC. */
+  async cover(id) {
+    const folder = `${this.cacheDir}-covers`;
+    const target = path.join(folder, `${checkId(id)}.jpg`);
+    const saved = await fsp.readFile(target).catch(() => null);
+    if (saved) return saved;
+    try {
+      const data = Buffer.from(await (await this.request(`/api/covers/${id}.jpg`)).arrayBuffer());
+      await fsp.mkdir(folder, { recursive: true });
+      await fsp.writeFile(target, data);
+      return data;
+    } catch (error) {
+      if (error.status === 404 || error.offline) return null;
+      throw error;
+    }
   }
 
   audioFile(song, part) {

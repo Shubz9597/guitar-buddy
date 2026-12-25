@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("guitarBuddy", {
   play: {
     state: () => ipcRenderer.invoke("play:state"),
     prepare: (file) => ipcRenderer.invoke("play:prepare", file),
+    cover: (id) => ipcRenderer.invoke("play:cover", id),
     upload: () => ipcRenderer.invoke("play:upload"),
     load: (id) => ipcRenderer.invoke("play:load", id),
     onProgress: (callback) => {

@@ -4,11 +4,12 @@
 #   server/play/run.sh logs     follow its log
 #
 # It listens on 127.0.0.1 and this machine's Tailscale address only (not the home network), port 8790, and comes
-# back after a reboot. The music folder is mounted read-only; SELinux: label=disable, NEVER :z/:Z (see testrun).
+# back after a reboot. The music folders are mounted read-only; SELinux: label=disable, NEVER :z/:Z (see testrun).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NAME=guitar-buddy-play
 MUSIC="${GB_MUSIC_DIR:-/mnt/workspace/music-server/downloads/complete}"
+LIBRARY="${GB_LIBRARY_DIR:-/mnt/workspace/music-server/music}"  # Navidrome's folder; skipped when missing
 SONGS="${GB_SONGS_DIR:-/srv/guitar-buddy/songs}"
 MODEL_DIR="${GB_MODELS_DIR:-/srv/guitar-buddy/models}/bs-roformer-sw"
 PORT="${GB_PLAY_PORT:-8790}"
@@ -42,10 +43,12 @@ fi
 
 gpu=()
 if command -v nvidia-ctk >/dev/null && nvidia-smi >/dev/null 2>&1; then gpu=(--gpus all); fi
+library=()
+if [[ -d "$LIBRARY" ]]; then library=(-v "$LIBRARY:/library:ro" -e GB_LIBRARY_DIR=/library); fi
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" --restart unless-stopped --init --network host --memory 9g \
   --user "$(id -u):$(id -g)" --security-opt label=disable --cap-drop ALL "${gpu[@]}" \
-  -v "$HERE:/app:ro" -v "$MODEL_DIR:/models:ro" -v "$MUSIC:/music:ro" -v "$SONGS:/songs" \
+  -v "$HERE:/app:ro" -v "$MODEL_DIR:/models:ro" -v "$MUSIC:/music:ro" -v "$SONGS:/songs" "${library[@]}" \
   -e GB_MUSIC_DIR=/music -e GB_SONGS_DIR=/songs -e GB_PLAY_PORT="$PORT" \
   -e GB_PLAY_ADDRESSES="$addresses" -e GB_PLAY_HOSTS="$hosts" \
   "$NAME" python -u /app/server.py >/dev/null

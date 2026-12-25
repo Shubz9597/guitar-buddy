@@ -26,12 +26,20 @@ class Base(unittest.TestCase):
         (self.root / "music/Album").mkdir(parents=True)
         (self.root / "music/Album/Song.flac").write_bytes(b"audio")
         (self.root / "music/Album/cover.jpg").write_bytes(b"x")
+        (self.root / "extra").mkdir()
+        (self.root / "extra/Other.flac").write_bytes(b"audio")
         (self.root / "secret.flac").write_bytes(b"secret")
         self.runner = self.good_runner
         self.lib = self.make()
 
     def make(self):
-        return s.Library(self.root / "music", self.root / "songs", lambda song, p: self.runner(song, p), fake_probe)
+        return s.Library(self.root / "music", self.root / "songs", lambda song, p: self.runner(song, p), fake_probe,
+                         self.root / "extra", self.fake_cover)
+
+    def fake_cover(self, source, target):
+        if source.name == "Other.flac":
+            raise s.subprocess.CalledProcessError(1, "ffmpeg")
+        target.write_bytes(b"jpeg of " + source.name.encode())
 
     def good_runner(self, song, progress):
         progress(0.5)
@@ -73,15 +81,19 @@ class LibraryTest(Base):
         self.assertEqual(self.make().load(song["id"])["status"], "queued")
 
     def test_refuses_files_outside_the_folders(self):
-        for file in ("../secret.flac", str(self.root / "secret.flac"), "upload:../../secret.flac", "Album/cover.jpg", "no.flac"):
+        for file in ("../secret.flac", str(self.root / "secret.flac"), "upload:../../secret.flac", "library:../secret.flac", "Album/cover.jpg", "no.flac"):
             with self.assertRaises(s.UserError, msg=file):
                 self.lib.request(file)
 
     def test_a_big_library_fills_in_over_several_calls(self):
         (self.root / "music/Album/Two.flac").write_bytes(b"audio")
-        with mock.patch.object(s.time, "monotonic", side_effect=[0, 1, 5, 10, 11]):
+        with mock.patch.object(s.time, "monotonic", side_effect=[0, 1, 5, 6, 10, 11, 12]):
             self.assertEqual([i["title"] for i in self.lib.library()], ["Song"])
-            self.assertEqual([i["title"] for i in self.lib.library()], ["Song", "Two"])
+            self.assertEqual([i["title"] for i in self.lib.library()], ["Song", "Two", "Other"])
+
+    def test_both_music_folders_are_listed(self):
+        self.assertEqual([i["file"] for i in self.lib.library()], ["Album/Song.flac", "library:Other.flac"])
+        self.assertEqual(self.lib.request("library:Other.flac")["title"], "Other")
 
     def test_length_limits(self):
         (self.root / "music/short.flac").write_bytes(b"audio")
@@ -118,7 +130,7 @@ class HttpTest(Base):
 
     def test_whole_flow(self):
         status, state = self.call("GET", "/api/state")
-        self.assertEqual((status, state["songs"], len(state["library"])), (200, [], 1))
+        self.assertEqual((status, state["songs"], len(state["library"])), (200, [], 2))
         status, song = self.call("POST", "/api/songs", json.dumps({"file": "Album/Song.flac"}))
         self.assertEqual((status, song["status"]), (200, "queued"))
         self.assertEqual(self.call("GET", f"/api/songs/{song['id']}/backing.flac")[0], 404)
@@ -134,6 +146,13 @@ class HttpTest(Base):
         status, reply = self.call("POST", "/api/uploads?name=x.mp3", b"bad")
         self.assertEqual((status, reply["error"]), (400, "There is no audio in that file."))
         self.assertEqual(len(list(self.lib.uploads.iterdir())), 1)
+
+    def test_covers(self):
+        for item in self.call("GET", "/api/state")[1]["library"]:
+            expected = (200, b"jpeg of Song.flac") if item["title"] == "Song" else (404, {"error": "No cover."})
+            for _ in range(2):
+                self.assertEqual(self.call("GET", f"/api/covers/{item['id']}.jpg"), expected)
+        self.assertEqual(self.call("GET", "/api/covers/unknown-song.jpg")[0], 404)
 
     def test_only_the_app_gets_in(self):
         self.assertEqual(self.call("GET", "/api/state", headers={})[0], 403)

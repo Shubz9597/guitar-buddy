@@ -113,7 +113,7 @@ export function Player({
     );
   }
   if (!player) {
-    return <p className="play-muted play-opening">Opening {song.title}…</p>;
+    return <p className="muted play-opening">Opening {song.title}…</p>;
   }
 
   const setLoop = (next: Loop) => {
@@ -147,7 +147,7 @@ export function Player({
         </button>
         <div className="play-clock">
           <span className="num play-clock__now" ref={clockRef} />
-          <span className="play-muted num">
+          <span className="muted num">
             {phase === "counting" ? "Count-in…" : `of ${formatTime(player.duration)}`}
           </span>
         </div>
@@ -172,7 +172,7 @@ export function Player({
       </div>
 
       <div className="play-row play-row--mix">
-        <Control label={<Level name="Original guitar" value={guitar} zero="removed" />}>
+        <Control className="play-guitar" label={<Level name="Original guitar" value={guitar} zero="removed" />}>
           <Slider
             label="Original guitar"
             value={Math.round(guitar * 100)}
@@ -201,13 +201,12 @@ export function Player({
             <LoopEnd name="start" time={loop?.start} onSet={() => setEnd("start", player.currentPosition)} onNudge={(by) => loop && setEnd("start", loop.start + by)} />
             <LoopEnd name="end" time={loop?.end} onSet={() => setEnd("end", player.currentPosition)} onNudge={(by) => loop && setEnd("end", loop.end + by)} />
             {loop && (
-              <button type="button" className="button button--ghost" onClick={() => change({ loop: null })}>
+              <button type="button" className="icon-button" aria-label="Clear loop" title="Clear loop" onClick={() => change({ loop: null })}>
                 <CloseIcon />
-                Clear loop
               </button>
             )}
+            {!loop && <p className="muted">Or drag across the waveform. Orange is the original guitar.</p>}
           </div>
-          {!loop && <p className="play-muted">Drag across the waveform to loop that part. Orange is the original guitar.</p>}
         </Control>
         <Control label="Count-in">
           <Segmented

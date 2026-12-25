@@ -19,6 +19,10 @@ What you get:
 
 Play over the original song with its guitar taken out: slow it down to 50% at the same pitch, loop a section with a count-in, and bring the original guitar back with a slider. Desktop app only. The songs are prepared by a small server on a machine with an NVIDIA GPU (`server/play/run.sh`); the app finds it through `GUITAR_BUDDY_SERVER` in `.env` (default `http://homeserver:8790`).
 
+## Tabs
+
+Open a Guitar Pro or MusicXML file and practise with it: the tab scrolls along, you set the speed (25 to 125%), the metronome and the count-in, drag across bars to loop them, and turn your own part down when you know it. The page also explains the signs used in the part. Tabs are drawn and played by [alphaTab](https://alphatab.net) (MPL-2.0).
+
 ## How detection works
 
 - An AudioWorklet analyses every sample on the audio clock (`src/audio/onset-detector.ts`). Attacks are found with log-spectral flux, then pinned to ~1 ms in the time domain, where the pick transient starts.

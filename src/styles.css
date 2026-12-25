@@ -1,29 +1,39 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/instrument-serif/latin.css";
+@import "@fontsource/instrument-serif/latin-ext.css";
 
+/* "Listening room": near-black and warm ivory; covers and the guitar bring the colour. Ideas from the Suno
+   analysis in github.com/VoltAgent/awesome-design-md, not a copy of their brand. Orange always means guitar or beat. */
 :root {
   color-scheme: dark;
-  --bg: #0d0e10;
-  --panel: #15171a;
-  --panel-raised: #1b1e22;
-  --panel-sunken: #101114;
-  --line: #24272d;
-  --line-strong: #31353c;
-  --text: #eceef1;
-  --text-2: #a3a9b3;
-  --text-3: #969ca6;
+  --frame: #0b0a0b;
+  --bg: #131214;
+  --panel: #1b1a1d;
+  --panel-raised: #29272b;
+  --panel-hover: #343136;
+  --panel-sunken: #111012;
+  --line: #2a282c;
+  --line-strong: #403d42;
+  --staff: #6d675f;
+  --text: #f7f4ef;
+  --text-2: #b9b4ac;
+  --text-3: #979189;
   --accent: #ff8a3d;
   --accent-soft: rgb(255 138 61 / 14%);
   --accent-ink: #1c0f06;
+  --ink: #131214;
   --tight: #3ddc97;
   --tight-soft: rgb(61 220 151 / 12%);
   --close: #f2c14e;
-  --off: #ff6161;
-  --radius: 14px;
-  --radius-sm: 9px;
+  --off: #ff6b6b;
+  --radius: 22px;
+  --radius-sm: 12px;
+  --pill: 999px;
   --font: "Inter Variable", "Segoe UI Variable", system-ui, sans-serif;
   --mono: "Inter Variable", "Segoe UI Variable", system-ui, sans-serif;
-  --shadow: 0 1px 0 rgb(255 255 255 / 3%) inset, 0 10px 30px rgb(0 0 0 / 25%);
+  --serif: "Instrument Serif", Georgia, serif;
+  --shadow: none;
 }
 
 * {
@@ -35,8 +45,8 @@
 html,
 body {
   margin: 0;
-  min-height: 100%;
-  background: var(--bg);
+  height: 100%;
+  background: var(--frame);
   color: var(--text);
   font-family: var(--font);
   font-size: 15px;
@@ -69,69 +79,93 @@ button {
 /* ---------- App shell ---------- */
 
 .shell {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  height: 100dvh;
 }
 
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+.sidebar {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 28px;
-  padding: 0 24px;
-  height: 58px;
-  background: rgb(13 14 16 / 85%);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--line);
+  padding: 24px 12px;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 650;
+  padding: 0 12px;
+  font-weight: 600;
   font-size: 15px;
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
 .brand svg {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 
 .nav {
-  display: flex;
+  display: grid;
   gap: 4px;
-  height: 100%;
 }
 
 .nav__item {
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  gap: 12px;
+  height: 44px;
+  padding: 0 16px;
   border: 0;
+  border-radius: var(--pill);
   background: none;
   color: var(--text-2);
   font-weight: 550;
   font-size: 14px;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  transition: background 140ms, color 140ms;
+}
+
+.nav__item svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+
+.nav__item:hover {
+  background: var(--panel);
+  color: var(--text);
 }
 
 .nav__item[aria-current="page"] {
-  color: var(--text);
-  border-bottom-color: var(--accent);
+  background: var(--text);
+  color: var(--ink);
+}
+
+.stage {
+  position: relative;
+  margin: 8px 8px 8px 0;
+  border-radius: 24px;
+  /* A stage light, not a colour block. */
+  background: radial-gradient(760px 380px at 18% -12%, rgb(230 97 33 / 16%), transparent 72%), var(--bg);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  animation: arrive 220ms ease-out;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
 }
 
 .page {
   width: 100%;
-  max-width: 1180px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 28px 24px 56px;
+  padding: 32px 32px 56px;
   display: grid;
   gap: 16px;
 }
@@ -145,11 +179,32 @@ button {
   margin-bottom: 4px;
 }
 
-.page__title {
+.page__title,
+.display {
   margin: 0;
-  font-size: 22px;
-  font-weight: 680;
-  letter-spacing: -0.02em;
+  font-family: var(--serif);
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.display + .muted {
+  margin-top: 6px;
 }
 
 .page__tools {
@@ -178,18 +233,19 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-strong);
+  height: 40px;
+  padding: 0 18px;
+  border-radius: var(--pill);
+  border: 0;
   background: var(--panel-raised);
   font-size: 14px;
   font-weight: 550;
+  white-space: nowrap;
   transition: background 120ms, border-color 120ms;
 }
 
 .button:hover {
-  background: #23272c;
+  background: var(--panel-hover);
 }
 
 .button:disabled {
@@ -200,7 +256,6 @@ button {
 
 .button--ghost {
   background: transparent;
-  border-color: transparent;
   color: var(--text-2);
 }
 
@@ -210,13 +265,12 @@ button {
 }
 
 .button--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--text);
+  color: var(--ink);
 }
 
 .button--primary:hover {
-  background: #ff9a55;
+  background: #fff;
 }
 
 .button svg {
@@ -227,17 +281,18 @@ button {
 .icon-button {
   display: inline-grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-strong);
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
   background: var(--panel-raised);
   color: var(--text-2);
 }
 
 .icon-button:hover {
   color: var(--text);
-  background: #23272c;
+  background: var(--panel-hover);
 }
 
 .icon-button svg {
@@ -250,16 +305,15 @@ button {
   padding: 3px;
   gap: 2px;
   background: var(--panel-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--pill);
 }
 
 .seg__btn {
   min-width: 38px;
-  height: 30px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--pill);
   background: transparent;
   color: var(--text-2);
   font-size: 13px;
@@ -274,7 +328,6 @@ button {
 .seg__btn[aria-checked="true"] {
   background: var(--panel-raised);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -2px 0 var(--accent);
 }
 
 .stepper {
@@ -288,7 +341,7 @@ button {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid var(--line-strong);
+  border: 0;
   background: var(--panel-raised);
   color: var(--text-2);
   display: grid;
@@ -340,7 +393,7 @@ input[type="range"]::-webkit-slider-runnable-track {
   border-radius: 4px;
   background: linear-gradient(
     to right,
-    var(--accent) 0 var(--fill, 50%),
+    var(--slider, var(--text)) 0 var(--fill, 50%),
     var(--line-strong) var(--fill, 50%) 100%
   );
 }
@@ -365,7 +418,7 @@ input[type="range"]::-moz-range-track {
 input[type="range"]::-moz-range-progress {
   height: 4px;
   border-radius: 4px;
-  background: var(--accent);
+  background: var(--slider, var(--text));
 }
 
 input[type="range"]::-moz-range-thumb {
@@ -394,13 +447,68 @@ select option {
   background: var(--panel);
 }
 
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch[aria-checked="true"] {
+  color: var(--text);
+}
+
+.switch__track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  border: 1px solid var(--line-strong);
+  transition: background 120ms;
+}
+
+.switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform 120ms, background 120ms;
+}
+
+.switch[aria-checked="true"] .switch__track {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.switch[aria-checked="true"] .switch__thumb {
+  transform: translateX(14px);
+  background: var(--ink);
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 /* ---------- Status chip & level meter ---------- */
 
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
+  height: 40px;
   max-width: 300px;
   padding: 0 12px;
   border-radius: 999px;
@@ -504,8 +612,7 @@ select option {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 18px 32px;
+  gap: 18px 24px;
   padding-top: 20px;
   border-top: 1px solid var(--line);
   align-items: flex-start;
@@ -568,7 +675,7 @@ select option {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid var(--line-strong);
+  border: 0;
   background: var(--panel-raised);
   color: var(--text-2);
   display: grid;
@@ -618,7 +725,9 @@ select option {
 }
 
 .transport__controls .volume {
-  width: 220px;
+  flex: 1 1 130px;
+  width: auto;
+  max-width: 260px;
 }
 
 .transport > .go {
@@ -680,9 +789,8 @@ select option {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 18px;
   background: var(--panel-sunken);
-  border: 1px solid var(--line);
 }
 
 .step {
@@ -690,13 +798,13 @@ select option {
   display: grid;
   place-items: center;
   width: 42px;
-  height: 56px;
-  border-radius: 8px;
+  height: 104px;
+  border-radius: 14px;
   border: 0;
   background: var(--panel-raised);
   color: var(--text-2);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 17px;
+  font-weight: 600;
   transition: background 60ms, transform 60ms;
 }
 
@@ -708,7 +816,7 @@ select option {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: 7px;
+  bottom: 14px;
   width: 8px;
   height: 8px;
   margin-left: -4px;
@@ -770,16 +878,24 @@ select option {
   height: 76px;
   border-radius: 50%;
   border: 0;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--text);
+  color: var(--ink);
   display: grid;
   place-items: center;
-  box-shadow: 0 0 0 6px var(--accent-soft), 0 8px 24px rgb(255 138 61 / 25%);
-  transition: transform 100ms, background 120ms;
+  transition: transform 100ms, background 120ms, box-shadow 200ms;
 }
 
 .go:hover {
-  background: #ff9a55;
+  background: #fff;
+}
+
+.go:disabled {
+  opacity: 0.4;
+}
+
+.go--small {
+  width: 56px;
+  height: 56px;
 }
 
 .go:active {
@@ -791,9 +907,9 @@ select option {
   height: 26px;
 }
 
-.go[aria-pressed="true"] {
-  background: var(--text);
-  box-shadow: 0 0 0 6px rgb(236 238 241 / 10%);
+.go[aria-pressed="true"],
+.go[data-running="true"] {
+  box-shadow: 0 0 0 5px var(--accent-soft), 0 0 34px rgb(255 138 61 / 45%);
 }
 
 /* ---------- Readouts ---------- */
@@ -1321,6 +1437,48 @@ select option {
 
 /* ---------- Responsive ---------- */
 
+/* The sidebar becomes a bar at the bottom. */
+@media (max-width: 860px) {
+  .shell {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .stage {
+    grid-row: 1;
+    margin: 0;
+    border-radius: 0 0 20px 20px;
+  }
+
+  .sidebar {
+    grid-row: 2;
+    padding: 6px 8px;
+  }
+
+  .brand {
+    display: none;
+  }
+
+  .nav {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+
+  .nav__item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 54px;
+    padding: 0 4px;
+    border-radius: 16px;
+    font-size: 12px;
+  }
+
+  .nav__item[aria-current="page"] {
+    background: var(--panel);
+    color: var(--text);
+  }
+}
+
 @media (max-width: 960px) {
   .transport {
     grid-template-columns: auto minmax(0, 1fr);
@@ -1347,13 +1505,13 @@ select option {
 }
 
 @media (max-width: 600px) {
-  .topbar {
-    padding: 0 16px;
-    gap: 16px;
+  .page {
+    padding: 22px 16px 40px;
   }
 
-  .page {
-    padding: 20px 16px 40px;
+  .page__title,
+  .display {
+    font-size: 36px;
   }
 
   .transport {
@@ -1367,7 +1525,7 @@ select option {
   .transport__controls .control,
   .transport__controls .volume {
     width: 100%;
-    margin-left: 0;
+    max-width: none;
   }
 
   .readouts {

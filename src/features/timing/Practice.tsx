@@ -1,22 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
-import { Control, Segmented, Stepper } from "../../components/controls";
+import { Control, Segmented, Stepper, Switch } from "../../components/controls";
 import { CloseIcon } from "../../components/icons";
 import { clampBpm, MAX_BPM, MIN_BPM } from "../../audio/metronome";
 import { usePersistentState } from "../../lib/usePersistentState";
 import { makePreset, matchesPreset, sanitizePresets, type Preset } from "./presets";
 import { formatCount, parseCount, stepName, STEPS_PER_BEAT } from "./riff";
 import type { TimingSession } from "./useTimingSession";
-
-function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} className="switch" onClick={() => onChange(!checked)}>
-      <span className="switch__track" aria-hidden="true">
-        <span className="switch__thumb" />
-      </span>
-      {label}
-    </button>
-  );
-}
 
 function CardHead({ title, children }: { title: string; children: ReactNode }) {
   return (

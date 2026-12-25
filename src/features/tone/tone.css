@@ -44,6 +44,38 @@
   color: var(--text-3);
 }
 
+.setup {
+  display: grid;
+  gap: 6px;
+  padding: 20px 24px 10px;
+}
+
+.setup ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.setup li + li {
+  border-top: 1px solid var(--line);
+}
+
+.setup strong {
+  display: block;
+  color: var(--text);
+  font-weight: 550;
+}
+
 /* ---------- Finder ---------- */
 
 .finder {
@@ -51,8 +83,9 @@
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 10px 10px 16px;
+  gap: 12px;
+  padding: 7px 8px 7px 22px;
+  border-radius: 30px;
 }
 
 .finder__icon {
@@ -252,7 +285,7 @@
   counter-reset: step;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 28px;
 }
 
 .empty__steps li {
@@ -260,27 +293,23 @@
   display: grid;
   align-content: start;
   gap: 4px;
-  padding: 16px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-sunken);
-  border: 1px solid var(--line);
   font-size: 14px;
   color: var(--text-2);
 }
 
 .empty__steps li::before {
   content: counter(step);
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-bottom: 6px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  background: var(--panel-raised);
   color: var(--accent);
-  font-size: 13px;
-  font-weight: 700;
+  font-family: var(--serif);
+  font-size: 40px;
+  line-height: 1;
+}
+
+.empty__title {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
 }
 
 .empty__steps strong {
@@ -360,10 +389,11 @@
 
 .recipe-hero__title {
   margin: 0;
-  font-size: 32px;
-  font-weight: 700;
+  font-family: var(--serif);
+  font-size: 40px;
+  font-weight: 400;
   line-height: 1.1;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
 }
 
 .recipe-hero__artist {
@@ -1051,10 +1081,6 @@
   background: var(--panel-raised);
 }
 
-.library__item[data-open="true"] {
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
 .library__open {
   flex: 1;
   min-width: 0;
@@ -1135,9 +1161,8 @@
   gap: 2px;
   padding: 3px;
   margin: 0 2px 4px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--pill);
   background: var(--panel-sunken);
-  border: 1px solid var(--line);
 }
 
 .library__tab {
@@ -1146,9 +1171,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
+  height: 34px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--pill);
   background: none;
   color: var(--text-2);
   font-size: 13.5px;

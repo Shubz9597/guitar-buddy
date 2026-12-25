@@ -9,6 +9,7 @@ every song.
     POST /api/uploads?name=song.mp3     same, for a file sent in the request body
     GET  /api/songs/<id>/song.json      details incl. beats
     GET  /api/songs/<id>/backing.flac | guitar.flac
+    GET  /api/covers/<id>.jpg           album cover from the song file (songs and library), 404 without one
 
 backing + guitar = the original song, sample for sample, so the app's guitar slider can bring it back.
 """
@@ -33,6 +34,7 @@ AUDIO_EXTENSIONS = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".
 MAX_UPLOAD = 400 * 1024 * 1024
 MIN_SECONDS, MAX_SECONDS = 5, 25 * 60
 UPLOAD_PREFIX = "upload:"
+LIBRARY_PREFIX = "library:"  # files in the music server's own library folder, next to its downloads folder
 SCAN_SECONDS = 4  # reading tags takes ~0.4 s per new song and the app gives up on a list after 8 s
 SONG_ID = re.compile(r"^[a-z0-9-]{1,80}$")
 STEMS = ("backing.flac", "guitar.flac")
@@ -58,6 +60,13 @@ def clean_upload_name(name: str) -> str:
     return stem.strip()[:120] + ext.lower()
 
 
+def extract_cover(source: Path, target: Path):
+    """Writes the picture inside an audio file as a small JPEG. Fails without one."""
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source), "-map", "0:v:0", "-frames:v", "1",
+                    "-vf", "scale='min(600,iw)':-2", "-f", "mjpeg", "-q:v", "3", str(target)],
+                   capture_output=True, timeout=60, check=True)
+
+
 def probe(path: Path) -> dict:
     """Duration and tags via ffprobe."""
     out = subprocess.run(
@@ -76,9 +85,17 @@ def probe(path: Path) -> dict:
 class Library:
     """Song folders on disk plus the job queue. Every song's state lives in <songs>/<id>/song.json."""
 
-    def __init__(self, music: Path, songs: Path, runner=None, prober=probe):
+    def __init__(self, music: Path, songs: Path, runner=None, prober=probe, extra: Path | None = None, coverer=extract_cover):
         self.music, self.songs, self.uploads = music.resolve(), songs.resolve(), songs.resolve() / "uploads"
-        self.uploads.mkdir(parents=True, exist_ok=True)
+        self.roots = {"": self.music, UPLOAD_PREFIX: self.uploads}
+        if extra:
+            self.roots[LIBRARY_PREFIX] = extra.resolve()
+        self.covers = self.songs / "covers"
+        self.coverer = coverer
+        self.cover_lock = threading.Lock()
+        self.files: dict[str, str] = {}  # library song id -> file, for covers
+        for folder in (self.uploads, self.covers):
+            folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.wake = threading.Event()
         self.runner = runner or self.run_separation
@@ -118,9 +135,10 @@ class Library:
     # ---- sources
 
     def source(self, file: str) -> Path:
-        """Path of a library file or an upload. Refuses anything outside those two folders."""
-        base, name = (self.uploads, file[len(UPLOAD_PREFIX):]) if file.startswith(UPLOAD_PREFIX) else (self.music, file)
-        path = (base / name).resolve()
+        """Path of a library file or an upload. Refuses anything outside those folders."""
+        prefix = next((p for p in self.roots if p and file.startswith(p)), "")
+        base = self.roots[prefix]
+        path = (base / file[len(prefix):]).resolve()
         if base not in path.parents or path.suffix.lower() not in AUDIO_EXTENSIONS or not path.is_file():
             raise UserError("That song is not on the server.")
         return path
@@ -137,18 +155,40 @@ class Library:
         """Songs in the music folder. Many new ones at once show up over a few calls (see SCAN_SECONDS)."""
         items = []
         deadline = time.monotonic() + SCAN_SECONDS
-        for path in sorted(self.music.rglob("*")):
+        folders = [(prefix, root) for prefix, root in self.roots.items() if prefix != UPLOAD_PREFIX]
+        for prefix, root, path in ((p, r, f) for p, r in folders for f in sorted(r.rglob("*"))):
             if path.suffix.lower() not in AUDIO_EXTENSIONS or not path.is_file():
                 continue
             if str(path) not in self.probes and time.monotonic() > deadline:
                 continue
-            file = path.relative_to(self.music).as_posix()
+            file = prefix + path.relative_to(root).as_posix()
             try:
                 info = self.describe(path)
             except (UserError, OSError, ValueError, subprocess.SubprocessError):
                 continue  # still downloading, or unreadable
-            items.append({"file": file, "id": song_id(file, info["title"]), **info})
+            sid = song_id(file, info["title"])
+            self.files[sid] = file
+            items.append({"file": file, "id": sid, **info})
         return items
+
+    def cover(self, sid: str) -> Path | None:
+        """The song's cover as a JPEG, made once. An empty file remembers that there is none."""
+        if not SONG_ID.match(sid):
+            return None
+        target = self.covers / f"{sid}.jpg"
+        with self.cover_lock:
+            if not target.exists():
+                file = (self.load(sid) or {}).get("file") or self.files.get(sid)
+                if not file:
+                    return None
+                part = target.with_suffix(".part")
+                try:
+                    self.coverer(self.source(file), part)
+                    part.replace(target)
+                except (UserError, OSError, subprocess.SubprocessError):
+                    part.unlink(missing_ok=True)
+                    target.touch()
+        return target if target.stat().st_size else None
 
     # ---- jobs
 
@@ -278,6 +318,9 @@ class Handler(BaseHTTPRequestHandler):
     def get(self, url):
         if url.path == "/api/state":
             return self.reply(200, self.library.state())
+        if match := re.fullmatch(r"/api/covers/([a-z0-9-]+)\.jpg", url.path):
+            path = self.library.cover(match[1])
+            return self.send_file(path, "image/jpeg") if path else self.reply(404, {"error": "No cover."})
         match = re.fullmatch(r"/api/songs/([a-z0-9-]+)/(song\.json|backing\.flac|guitar\.flac)", unquote(url.path))
         song = self.library.load(match[1]) if match else None
         if not match or not song:
@@ -287,9 +330,12 @@ class Handler(BaseHTTPRequestHandler):
         path = self.library.folder(match[1]) / match[2]
         if song["status"] != "ready" or not path.is_file():
             return self.reply(404, {"error": "This song is not ready yet."})
+        return self.send_file(path, "audio/flac")
+
+    def send_file(self, path: Path, kind: str):
         with path.open("rb") as file:
             self.send_response(200)
-            self.send_header("Content-Type", "audio/flac")
+            self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(os.fstat(file.fileno()).st_size))
             self.end_headers()
             shutil.copyfileobj(file, self.wfile, 1 << 20)
@@ -355,7 +401,8 @@ def main():
     port = int(os.environ.get("GB_PLAY_PORT", "8790"))
     names = os.environ.get("GB_PLAY_HOSTS", "").lower().split(",")
     Handler.allowed_hosts = {n for n in (*addresses, *names, "localhost") if n}
-    Handler.library = Library(Path(os.environ["GB_MUSIC_DIR"]), Path(os.environ["GB_SONGS_DIR"]))
+    Handler.library = Library(Path(os.environ["GB_MUSIC_DIR"]), Path(os.environ["GB_SONGS_DIR"]),
+                              extra=Path(os.environ["GB_LIBRARY_DIR"]) if os.environ.get("GB_LIBRARY_DIR") else None)
     for address in addresses:
         threading.Thread(target=serve, args=(address, port), daemon=True).start()
     Handler.library.work_forever()

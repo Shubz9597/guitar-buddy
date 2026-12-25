@@ -33,6 +33,7 @@ describe("song server client", () => {
       received = Buffer.concat(chunks);
       return json(200, { ...song, status: "queued", title: new URL(request.url, "http://x").searchParams.get("name") });
     }
+    if (request.url === "/api/covers/song-1.jpg") return response.end("jpeg");
     const part = /^\/api\/songs\/song-1\/(backing|guitar)\.flac$/.exec(request.url ?? "")?.[1] as keyof typeof AUDIO | undefined;
     if (!part) return json(404, { error: "Unknown song." });
     response.writeHead(200, { "Content-Length": AUDIO[part].length });
@@ -92,6 +93,14 @@ describe("song server client", () => {
     await expect(client.load("song-1")).rejects.toThrow(/interrupted/);
     await stopServer();
     expect((await client.state()).songs).toEqual([]);
+  });
+
+  it("keeps covers on this PC", async () => {
+    expect(await client.cover("song-2")).toBeNull();
+    expect((await client.cover("song-1"))?.toString()).toBe("jpeg");
+    requests = [];
+    expect((await client.cover("song-1"))?.toString()).toBe("jpeg");
+    expect(requests).toEqual([]);
   });
 
   it("uploads a file as it is", async () => {

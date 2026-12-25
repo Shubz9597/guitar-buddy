@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PlusIcon } from "../../components/icons";
+import { TabIcon } from "../../components/icons";
+import { openLink } from "../../lib/links";
 import { usePersistentState } from "../../lib/usePersistentState";
 import { cleanError } from "../tone/bridge";
 import { playBridge, type LoadedSong, type PlayBridge, type PlaySong, type PlayState } from "./bridge";
 import { Player } from "./Player";
+import { songsterrUrl } from "../tabs/settings";
+import { Cover, useCover } from "./Cover";
 import { DEFAULT_SETTINGS, sanitizeSettings } from "./settings";
 import { SongList } from "./SongList";
 import "./play.css";
@@ -20,8 +23,8 @@ export function PlayAlong() {
   if (!playBridge) {
     return (
       <main className="page">
-        <h1 className="page__title">Play Along</h1>
-        <p className="play-muted">Play Along needs the desktop app: run npm run desktop.</p>
+        <h1 className="display">Play Along</h1>
+        <p className="muted">Play Along needs the desktop app: run npm run desktop.</p>
       </main>
     );
   }
@@ -98,20 +101,20 @@ function Songs({ bridge }: { bridge: PlayBridge }) {
 
   const openSong = opened && (opened.status === "ready" ? opened.loaded.song : state?.songs.find((song) => song.id === opened.id));
 
+  const covers = [...(state?.songs ?? []), ...(state?.library ?? [])]
+    .filter((item, i, all) => all.findIndex((other) => other.id === item.id) === i)
+    .slice(0, 3);
+
   return (
     <main className="page">
-      <div className="page__header">
-        <h1 className="page__title">Play Along</h1>
-        <button
-          type="button"
-          className="button"
-          disabled={busyFile !== null || !state || state.offline}
-          onClick={() => void add("upload", () => bridge.upload())}
-        >
-          <PlusIcon />
-          {busyFile === "upload" ? "Sending…" : "Add a song from this PC"}
-        </button>
-      </div>
+      {!opened && (
+        <header className="page__header">
+          <div>
+            <h1 className="display">Play Along</h1>
+            <p className="muted">The real record, with its guitar left to you.</p>
+          </div>
+        </header>
+      )}
 
       {problem && (
         <div className="alert" role="alert">
@@ -129,24 +132,47 @@ function Songs({ bridge }: { bridge: PlayBridge }) {
 
       <div className="play-layout">
         <section className="card play-player" aria-label="Player">
-          {opened && (
-            <header className="play-player__song">
-              <h2>{openSong?.title ?? "Song"}</h2>
-              <span className="play-muted">{openSong?.artist}</span>
-            </header>
+          {opened && openSong && (
+            <>
+              <Aura id={opened.id} />
+              <header className="play-hero">
+                <Cover id={opened.id} title={openSong.title} className="cover--large" />
+                <div className="play-hero__text">
+                  <h1 className="display">{openSong.title}</h1>
+                  <p className="muted">{[openSong.artist, openSong.album].filter(Boolean).join(" · ")}</p>
+                  <button
+                    type="button"
+                    className="button button--quiet"
+                    title="Opens Songsterr in your browser"
+                    onClick={() => openLink(songsterrUrl(`${openSong.artist} ${openSong.title}`))}
+                  >
+                    <TabIcon />
+                    Find the tab
+                  </button>
+                </div>
+              </header>
+            </>
           )}
+          {!opened && covers.length > 0 && <Aura id={covers[covers.length - 1].id} />}
           {!opened && (
             <div className="play-empty">
-              <h2>Play over the real song</h2>
-              <p className="play-muted">
-                Pick a song to hear it without its guitar. New songs are prepared on your homeserver first, which takes about 3 to 4 minutes per
-                minute of music. You can close the app while it works.
+              {covers.length > 0 && (
+                <div className="play-empty__covers">
+                  {covers.map((item) => (
+                    <Cover key={item.id} id={item.id} title={item.title} className="cover--large" />
+                  ))}
+                </div>
+              )}
+              <h2 className="display">Pick a song and take the solo</h2>
+              <p className="muted">
+                Slow it down without changing the pitch, loop the hard part and play over it. A new song is prepared on your homeserver first:
+                about 3 to 4 minutes per minute of music, and you can close the app while it works.
               </p>
             </div>
           )}
           {opened?.status === "loading" && (
             <div className="play-opening">
-              <p className="play-muted">Getting the song from the server…</p>
+              <p className="muted">Getting the song from the server…</p>
               <progress className="play-progress" value={opened.progress} aria-label="Download progress" />
             </div>
           )}
@@ -167,13 +193,20 @@ function Songs({ bridge }: { bridge: PlayBridge }) {
             busyFile={busyFile}
             onOpen={(id) => void open(id)}
             onPrepare={(file) => void add(file, () => bridge.prepare(file))}
+            onUpload={() => void add("upload", () => bridge.upload())}
           />
         ) : (
           <aside className="card play-list">
-            <p className="play-muted">Looking for songs…</p>
+            <p className="muted">Looking for songs…</p>
           </aside>
         )}
       </div>
     </main>
   );
+}
+
+/** The cover's colours, blurred, as light behind the player. */
+function Aura({ id }: { id: string }) {
+  const url = useCover(id);
+  return <div className="play-aura" aria-hidden style={url ? { backgroundImage: `url(${url})` } : undefined} />;
 }
