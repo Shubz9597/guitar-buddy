@@ -1,9 +1,9 @@
 // Real tabs the player added to a song. Often copyrighted, so they stay in this app's database on this PC.
 import { openTable } from "../../lib/database.ts";
 import { align, type Alignment, type Heard } from "./align.ts";
-import type { FileTrack } from "./tabFile";
+import type { FileBeat, FileTrack } from "./tabFile";
 import type { LanePart, Listened } from "./tab";
-import type { Loop } from "./transport";
+import type { Beat, Loop } from "./transport";
 
 export interface RealTab {
   /** The song's id. */
@@ -12,6 +12,8 @@ export interface RealTab {
   /** True when positions in the tab are seconds (tab files), false for text tabs. */
   timed: boolean;
   tracks: FileTrack[];
+  /** The beats of a tab file; text tabs have none. */
+  beats?: FileBeat[];
   track: number;
   /** Where in the song to look for it; null means anywhere. */
   range: Loop | null;
@@ -41,6 +43,10 @@ export function lineUp({ tracks, timed, range }: TabSource, listened: readonly L
   }
   return null;
 }
+
+/** The beats of a tab file with song times. */
+export const placeBeats = ({ beats = [], shift }: RealTab, { timeAt }: Alignment): Beat[] =>
+  beats.map(({ x, first }) => ({ t: timeAt(x) + shift, first })).filter(({ t }) => t >= 0);
 
 /** The chosen part of the tab with song times. */
 export function placeRealTab({ tracks, track, shift }: RealTab, { timeAt }: Alignment): LanePart {

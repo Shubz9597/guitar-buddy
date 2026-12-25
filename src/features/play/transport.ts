@@ -85,6 +85,47 @@ export function countIn(
   return Array.from({ length: COUNT_IN_CLICKS }, (_, i) => (first - position - (COUNT_IN_CLICKS - i) * gap) / rate);
 }
 
+/** A beat of the song; `first` is the "1" of a bar, when the bars are known. */
+export interface Beat {
+  t: number;
+  first: boolean;
+}
+
+/** The beats to click on: every other one (0.5), all (1), or also halfway between them (2). */
+export function clickGrid(beats: readonly Beat[], factor: number): Beat[] {
+  if (factor === 0.5) {
+    let count = 0;
+    return beats.filter((beat) => {
+      if (beat.first) count = 0;
+      return count++ % 2 === 0;
+    });
+  }
+  if (factor !== 2) return [...beats];
+  return beats.flatMap((beat, i) => (i + 1 < beats.length ? [beat, { t: (beat.t + beats[i + 1].t) / 2, first: false }] : [beat]));
+}
+
+/** Metronome clicks that fall between two clock times, as clock times. `grid` is sorted. */
+export function clicksBetween(segment: Segment, grid: readonly Beat[], from: number, to: number): Beat[] {
+  const { output, input, rate, loop } = segment;
+  const clicks: Beat[] = [];
+  const add = (start: number, end: number, clock: number) => {
+    for (const { t, first } of grid) {
+      if (t >= end) break;
+      const at = clock + (t - start) / rate;
+      if (t >= start && at >= from && at < to) clicks.push({ t: at, first });
+    }
+  };
+  if (!loop) {
+    add(input, Infinity, output);
+    return clicks;
+  }
+  add(input, loop.end, output);
+  const pass = (loop.end - loop.start) / rate;
+  const second = output + (loop.end - input) / rate;
+  for (let k = Math.max(0, Math.floor((from - second) / pass)); second + k * pass < to; k += 1) add(loop.start, loop.end, second + k * pass);
+  return clicks;
+}
+
 /** Loudest sample per time bin, for drawing the waveform. */
 export function peaks(channels: readonly Float32Array[], sampleRate: number, binsPerSecond: number): Float32Array {
   const length = channels[0]?.length ?? 0;

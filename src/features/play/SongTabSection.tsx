@@ -4,11 +4,11 @@ import { cleanError } from "../tone/bridge";
 import { AddTab } from "./AddTab";
 import type { PlayBridge, PlaySong } from "./bridge";
 import type { SongPlayer } from "./player";
-import { lineUp, placeRealTab, realTabs, type RealTab } from "./realTab";
+import { lineUp, placeBeats, placeRealTab, realTabs, type RealTab } from "./realTab";
 import { RealTabFoot } from "./RealTabFoot";
 import { unheard, type ListenRequest, type SongTab, type TabRequest } from "./tab";
 import { TabLane } from "./TabLane";
-import { formatTime, type Loop } from "./transport";
+import { formatTime, type Beat, type Loop } from "./transport";
 import { WriteTab } from "./WriteTab";
 
 const POLL_MS = 3000;
@@ -23,12 +23,17 @@ export function SongTabSection({
   song,
   player,
   loop,
+  beats,
+  onTabBeats,
   children,
 }: {
   bridge: PlayBridge;
-  song: PlaySong & { beats?: number[] };
+  song: PlaySong;
   player: SongPlayer;
   loop: Loop | null;
+  beats: readonly Beat[];
+  /** Gets the beats of a lined-up tab file: they are written down, so better than detected ones. */
+  onTabBeats: (beats: Beat[] | null) => void;
   /** The play controls, which belong right under the tab. */
   children: ReactNode;
 }) {
@@ -90,6 +95,11 @@ export function SongTabSection({
   );
   const placed = useMemo(() => real && alignment && placeRealTab(real, alignment), [real, alignment]);
 
+  useEffect(() => {
+    const placedBeats = real && alignment ? placeBeats(real, alignment) : [];
+    onTabBeats(placedBeats.length > 0 ? placedBeats : null);
+  }, [real, alignment, onTabBeats]);
+
   const request = useCallback(
     async (wanted: TabRequest | ListenRequest) => {
       setProblem(null);
@@ -147,7 +157,7 @@ export function SongTabSection({
         <Segmented label="Which tab" value={real.show} options={SOURCES} onChange={(show) => keep({ ...real, show })} />
       )}
 
-      {lane && <TabLane player={player} parts={lane} beats={song.beats ?? []} loop={loop} />}
+      {lane && <TabLane player={player} parts={lane} beats={beats} loop={loop} />}
 
       {children}
 

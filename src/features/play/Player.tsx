@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Control, Segmented, Slider } from "../../components/controls";
 import { CloseIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon } from "../../components/icons";
 import type { LoadedSong, PlayBridge } from "./bridge";
 import { SongPlayer, type CountInMode, type PlayerPhase, type PlayerSettings } from "./player";
 import { DEFAULT_PRACTICE, type PlaySettings, type SongPractice } from "./settings";
-import { clampLoop, clampRate, formatTime, MAX_RATE, MIN_LOOP, MIN_RATE, type Loop } from "./transport";
+import { clampLoop, clampRate, formatTime, MAX_RATE, MIN_LOOP, MIN_RATE, type Beat, type Loop } from "./transport";
 import { SongTabSection } from "./SongTabSection";
 import { Waveform } from "./Waveform";
 
@@ -16,7 +16,7 @@ const COUNT_INS: { value: CountInMode; label: string; title: string }[] = [
 ];
 const BEAT_FACTORS = [
   { value: 0.5, label: "½×", title: "The clicks are twice too fast" },
-  { value: 1, label: "1×", title: "As detected" },
+  { value: 1, label: "1×", title: "One click on every beat" },
   { value: 2, label: "2×", title: "The clicks are twice too slow" },
 ];
 const ZOOMS = [
@@ -44,19 +44,23 @@ export function Player({
   const { song } = loaded;
   const practice = settings.songs[song.id] ?? DEFAULT_PRACTICE;
   const { rate, loop, beatFactor } = practice;
-  const { volume, guitar, countIn } = settings;
+  const { volume, guitar, countIn, metronome } = settings;
 
   const [player, setPlayer] = useState<SongPlayer | null>(null);
   const [phase, setPhase] = useState<PlayerPhase>("stopped");
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0);
+  // A tab file knows its beats and bars; otherwise the detected ones have to do.
+  const [tabBeats, setTabBeats] = useState<Beat[] | null>(null);
+  const detected = useMemo(() => (song.beats ?? []).map((t) => ({ t, first: false })), [song]);
+  const beats = tabBeats ?? detected;
   const clockRef = useRef<HTMLSpanElement>(null);
-  const settingsRef = useRef<PlayerSettings>({ rate, loop, countIn, beatFactor, guitar, volume });
+  const settingsRef = useRef<PlayerSettings>({ rate, loop, countIn, beatFactor, guitar, volume, metronome, beats });
 
   useEffect(() => {
     let active = true;
     let created: SongPlayer | null = null;
-    SongPlayer.create(loaded, song.beats ?? [], song.tempo ?? null, settingsRef.current).then(
+    SongPlayer.create(loaded, song.tempo ?? null, settingsRef.current).then(
       (next) => {
         if (!active) return next.dispose();
         created = next;
@@ -73,9 +77,9 @@ export function Player({
   }, [loaded, song]);
 
   useEffect(() => {
-    settingsRef.current = { rate, loop, countIn, beatFactor, guitar, volume };
+    settingsRef.current = { rate, loop, countIn, beatFactor, guitar, volume, metronome, beats };
     player?.update(settingsRef.current);
-  }, [player, rate, loop, countIn, beatFactor, guitar, volume]);
+  }, [player, rate, loop, countIn, beatFactor, guitar, volume, metronome, beats]);
 
   const running = phase !== "stopped";
 
@@ -133,7 +137,7 @@ export function Player({
   return (
     <>
       <Waveform player={player} loop={loop} span={zoom || null} onSeek={(time) => player.seek(time)} onLoop={setLoop} />
-      <SongTabSection bridge={bridge} song={song} player={player} loop={loop}>
+      <SongTabSection bridge={bridge} song={song} player={player} loop={loop} beats={beats} onTabBeats={setTabBeats}>
         <div className="play-row play-row--transport">
           <button
             type="button"
@@ -194,8 +198,14 @@ export function Player({
             onChange={(value) => onSettings((current) => ({ ...current, volume: value / 100 }))}
           />
         </Control>
-        <Control label="Show">
-          <Segmented label="Zoom" value={zoom} options={ZOOMS} onChange={setZoom} />
+        <Control className="play-metronome" label={<Level name="Metronome" value={metronome} zero="off" />}>
+          <Slider
+            label="Metronome"
+            value={Math.round(metronome * 100)}
+            min={0}
+            max={100}
+            onChange={(value) => onSettings((current) => ({ ...current, metronome: value / 100 }))}
+          />
         </Control>
       </div>
 
@@ -220,11 +230,14 @@ export function Player({
             onChange={(value) => onSettings((current) => ({ ...current, countIn: value }))}
           />
         </Control>
-        {countIn !== "off" && (
+        {(countIn !== "off" || metronome > 0) && (
           <Control label="Click speed">
             <Segmented label="Click speed" value={beatFactor} options={BEAT_FACTORS} onChange={(value) => change({ beatFactor: value })} />
           </Control>
         )}
+        <Control label="Show">
+          <Segmented label="Zoom" value={zoom} options={ZOOMS} onChange={setZoom} />
+        </Control>
       </div>
     </>
   );

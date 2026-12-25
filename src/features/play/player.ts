@@ -2,7 +2,7 @@ import createStretch, { type StretchNode } from "signalsmith-stretch";
 import stretchUrl from "signalsmith-stretch?url";
 import { audioEngine } from "../../audio/engine";
 import { synthClick, TICKER_SOURCE } from "../../audio/metronome";
-import { clockAt, countIn, peaks, positionAt, startPosition, type Loop, type Segment } from "./transport";
+import { clickGrid, clicksBetween, clockAt, countIn, peaks, positionAt, startPosition, type Beat, type Loop, type Segment } from "./transport";
 
 // The package's own file doubles as its worklet module. Loading that file
 // (instead of the source text the library would generate from itself) keeps it
@@ -21,6 +21,9 @@ export interface PlayerSettings {
   guitar: number;
   /** 0..1 */
   volume: number;
+  /** 0..1, clicks on every beat of the song. */
+  metronome: number;
+  beats: readonly Beat[];
 }
 
 export type PlayerPhase = "stopped" | "counting" | "playing";
@@ -29,6 +32,8 @@ export const PEAKS_PER_SECOND = 100;
 /** Time to get a change to the audio thread, incl. the stretcher's latency. */
 const LEAD_S = 0.15;
 const FADE_S = 0.008;
+/** How far ahead metronome clicks are lined up; more than a late timer tick. */
+const CLICK_AHEAD_S = 0.3;
 
 /**
  * Plays a song's backing and guitar as one 4-channel stream, so they can never
@@ -43,7 +48,6 @@ export class SongPlayer {
 
   private readonly context: AudioContext;
   private readonly audio: AudioBuffer;
-  private readonly beats: readonly number[];
   private readonly tempo: number | null;
   private readonly clicks: Record<1 | 2, AudioBuffer>;
 
@@ -51,6 +55,7 @@ export class SongPlayer {
   private readonly guitarGains: GainNode[];
   private readonly master: GainNode;
   private readonly clickGain: GainNode;
+  private readonly metronomeGain: GainNode;
   private readonly nodes: AudioNode[];
 
   private stretch: StretchNode | null = null;
@@ -58,7 +63,13 @@ export class SongPlayer {
   private readonly stretchGain: GainNode;
   private stretchActive = false;
   private source: { node: AudioBufferSourceNode; gain: GainNode } | null = null;
-  private clickSources: AudioBufferSourceNode[] = [];
+  private clickSources: { node: AudioBufferSourceNode; time: number }[] = [];
+  private grid: Beat[] = [];
+  private get times() {
+    return this.settings.beats.map((beat) => beat.t);
+  }
+  /** Metronome clicks are lined up until this clock time. */
+  private clickedUntil = 0;
 
   private settings: PlayerSettings;
   private segment: Segment | null = null;
@@ -74,14 +85,13 @@ export class SongPlayer {
     context: AudioContext,
     backing: AudioBuffer,
     guitar: AudioBuffer,
-    beats: readonly number[],
     tempo: number | null,
     settings: PlayerSettings,
   ) {
     this.context = context;
-    this.beats = beats;
     this.tempo = tempo;
     this.settings = settings;
+    this.grid = clickGrid(settings.beats, settings.beatFactor);
     const length = Math.min(backing.length, guitar.length);
     const rate = backing.sampleRate;
     this.audio = context.createBuffer(4, length, rate);
@@ -105,6 +115,7 @@ export class SongPlayer {
     this.master = context.createGain();
     this.clickGain = context.createGain();
     this.clickGain.gain.value = 0.6;
+    this.metronomeGain = context.createGain();
     this.input.connect(splitter);
     for (const side of [0, 1]) {
       splitter.connect(merger, side, side);
@@ -114,16 +125,16 @@ export class SongPlayer {
     merger.connect(this.master);
     this.master.connect(context.destination);
     this.clickGain.connect(context.destination);
+    this.metronomeGain.connect(context.destination);
     this.stretchGain = this.makeSourceGain();
     this.stretchGain.gain.value = 0;
-    this.nodes = [this.input, splitter, merger, ...this.guitarGains, this.master, this.clickGain, this.stretchGain];
+    this.nodes = [this.input, splitter, merger, ...this.guitarGains, this.master, this.clickGain, this.metronomeGain, this.stretchGain];
     this.clicks = { 1: synthClick(context, 1250), 2: synthClick(context, 1850) };
     this.applyLevels(0);
   }
 
   static async create(
     files: { backing: Uint8Array<ArrayBuffer>; guitar: Uint8Array<ArrayBuffer> },
-    beats: readonly number[],
     tempo: number | null,
     settings: PlayerSettings,
   ): Promise<SongPlayer> {
@@ -131,7 +142,7 @@ export class SongPlayer {
     const decode = (bytes: Uint8Array<ArrayBuffer>) => context.decodeAudioData(bytes.slice().buffer);
     const backing = await decode(files.backing);
     const guitar = await decode(files.guitar);
-    return new SongPlayer(context, backing, guitar, beats, tempo, settings);
+    return new SongPlayer(context, backing, guitar, tempo, settings);
   }
 
   private makeSourceGain() {
@@ -180,6 +191,10 @@ export class SongPlayer {
     const previous = this.settings;
     this.settings = settings;
     this.applyLevels(0.02);
+    if (settings.beats !== previous.beats || settings.beatFactor !== previous.beatFactor) {
+      this.grid = clickGrid(settings.beats, settings.beatFactor);
+      if (this.phase === "playing") this.cancelClicks(this.context.currentTime);
+    }
     if (!this.isActive) return;
     const loopChanged = settings.loop?.start !== previous.loop?.start || settings.loop?.end !== previous.loop?.end;
     if (settings.rate === previous.rate && !loopChanged && settings.countIn === previous.countIn) return;
@@ -216,7 +231,7 @@ export class SongPlayer {
     const { rate, loop, countIn: mode, beatFactor } = this.settings;
     const now = this.context.currentTime;
     const input = startPosition(this.position, loop, this.duration);
-    const clicks = mode === "off" ? [] : countIn(input, rate, this.beats, this.tempo, beatFactor);
+    const clicks = mode === "off" ? [] : countIn(input, rate, this.times, this.tempo, beatFactor);
     this.start(input, now + LEAD_S - (clicks[0] ?? 0), now, clicks);
   }
 
@@ -227,7 +242,7 @@ export class SongPlayer {
     const stretched = rate < 1 && this.stretch !== null;
     // The stretcher can jump to a new place or speed by itself.
     const carryOn = stretched && this.stretchActive && until === output;
-    this.cancelClicks();
+    this.cancelClicks(until);
     this.fadeDirect(until);
     if (!carryOn) this.fadeStretch(until);
 
@@ -239,7 +254,8 @@ export class SongPlayer {
     if (stretched) this.startStretch(this.segment, carryOn);
     else this.startDirect(this.segment);
 
-    clicks.forEach((offset, i) => this.click(output + offset, i === 0));
+    clicks.forEach((offset, i) => this.click(output + offset, i === 0, this.clickGain));
+    this.clickedUntil = output - 0.001;
     this.setPhase(clicks.length > 0 ? "counting" : "playing");
     this.startTicker();
   }
@@ -308,15 +324,27 @@ export class SongPlayer {
     void this.stretch?.schedule({ output: at + FADE_S * 3, active: false });
   }
 
-  private cancelClicks() {
-    for (const click of this.clickSources) click.stop();
-    this.clickSources = [];
+  /** Takes back every click from clock time `from` on. */
+  private cancelClicks(from: number) {
+    for (const { node, time } of this.clickSources) if (time >= from) node.stop();
+    this.clickSources = this.clickSources.filter(({ time }) => time < from && time > this.context.currentTime - 1);
+    this.clickedUntil = Math.min(this.clickedUntil, from);
+  }
+
+  private lineUpMetronome(now: number) {
+    if (!this.segment) return;
+    const from = Math.max(this.clickedUntil, now);
+    const to = Math.min(now + CLICK_AHEAD_S, this.stopAt ?? Infinity);
+    if (to <= from) return;
+    this.clickedUntil = to;
+    // Lined up even when silent, so turning the metronome up works at once.
+    for (const { t, first } of clicksBetween(this.segment, this.grid, from, to)) this.click(t, first, this.metronomeGain);
   }
 
   private halt() {
     this.run += 1;
     const now = this.context.currentTime;
-    this.cancelClicks();
+    this.cancelClicks(0);
     this.fadeDirect(now);
     this.fadeStretch(now);
     this.segment = null;
@@ -325,12 +353,13 @@ export class SongPlayer {
     this.ticker = null;
   }
 
-  private click(time: number, accent: boolean) {
+  private click(time: number, accent: boolean, output: GainNode) {
     const node = this.context.createBufferSource();
     node.buffer = this.clicks[accent ? 2 : 1];
-    node.connect(this.clickGain);
+    node.connect(output);
     node.start(time);
-    this.clickSources.push(node);
+    this.clickSources.push({ node, time });
+    if (this.clickSources.length > 64) this.clickSources.splice(0, 32);
   }
 
   // A worker's timer keeps going when the window is hidden behind OBS or a DAW.
@@ -347,13 +376,14 @@ export class SongPlayer {
     if (!this.segment) return;
     const now = this.context.currentTime;
     if (this.phase === "counting" && now >= this.segment.output) this.setPhase("playing");
+    this.lineUpMetronome(now);
     if (this.stopAt === null) return;
     const { loop, rate, beatFactor } = this.settings;
     if (loop) {
       // Line up the next pass a little ahead, so its count-in starts exactly where this pass ends.
       if (now < this.stopAt - LEAD_S) return;
       const end = Math.max(this.stopAt, now);
-      const clicks = countIn(loop.start, rate, this.beats, this.tempo, beatFactor);
+      const clicks = countIn(loop.start, rate, this.times, this.tempo, beatFactor);
       this.start(loop.start, end - (clicks[0] ?? 0), end, clicks);
     } else if (now >= this.stopAt + FADE_S) {
       this.position = 0;
@@ -373,6 +403,7 @@ export class SongPlayer {
       smooth > 0 ? param.setTargetAtTime(value, this.context.currentTime, smooth) : param.setValueAtTime(value, 0);
     this.guitarGains.forEach(({ gain }) => set(gain, this.settings.guitar ** 2));
     set(this.master.gain, this.settings.volume ** 2);
+    set(this.metronomeGain.gain, this.settings.metronome ** 2);
   }
 
   /** The stretcher needs its own copy of the song, so it only loads when the song is slowed down. */

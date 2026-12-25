@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 import type { SongPlayer } from "./player";
 import { bendLabel, laneStretches, notesBetween, stringName, type LanePart } from "./tab";
-import { formatTime, type Loop } from "./transport";
+import { formatTime, type Beat, type Loop } from "./transport";
 
 const GAP = 24;
 const TOP = 26;
@@ -12,7 +12,7 @@ const PIXELS_PER_SECOND = 170;
 const NOW = 0.24;
 
 /** The tab scrolling past a fixed "now" line, in time with what you hear. */
-export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; parts: LanePart[]; beats: readonly number[]; loop: Loop | null }) {
+export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; parts: LanePart[]; beats: readonly Beat[]; loop: Loop | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ x: number; position: number } | null>(null);
 
@@ -65,9 +65,10 @@ export function TabLane({ player, parts, beats, loop }: { player: SongPlayer; pa
           context.textAlign = "left";
           context.fillText("Loop", x(stretch.start) + 5, 10);
         }
-        context.fillStyle = colors.line;
-        for (const beat of beats) {
-          if (beat >= stretch.start && beat < stretch.end) context.fillRect(Math.round(x(beat)), TOP, 1, GAP * 5);
+        for (const { t, first } of beats) {
+          if (t < stretch.start || t >= stretch.end) continue;
+          context.fillStyle = first ? colors.staff : colors.line;
+          context.fillRect(Math.round(x(t)), TOP, first ? 2 : 1, GAP * 5);
         }
         for (const part of parts) {
           const start = Math.max(part.start, stretch.start);

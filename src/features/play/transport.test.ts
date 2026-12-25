@@ -3,6 +3,8 @@ import {
   beatSpacing,
   clampLoop,
   clampRate,
+  clickGrid,
+  clicksBetween,
   clockAt,
   countIn,
   formatTime,
@@ -114,5 +116,43 @@ describe("display", () => {
   it("formats times", () => {
     expect([formatTime(0), formatTime(83.4), formatTime(59.99)]).toEqual(["0:00", "1:23", "0:59"]);
     expect([formatTime(83.44, true), formatTime(59.97, true)]).toEqual(["1:23.4", "1:00.0"]);
+  });
+});
+
+describe("metronome", () => {
+  const beats = Array.from({ length: 40 }, (_, i) => ({ t: i * 0.5, first: i % 4 === 0 }));
+  const times = (list: { t: number }[]) => list.map(({ t }) => Number(t.toFixed(6)));
+
+  it("halves and doubles the beats without losing the 1", () => {
+    // A bar of three: counting every other beat starts again on each 1.
+    const waltz = Array.from({ length: 6 }, (_, i) => ({ t: i, first: i % 3 === 0 }));
+    expect(times(clickGrid(waltz, 0.5))).toEqual([0, 2, 3, 5]);
+    expect(clickGrid(waltz, 1)).toEqual(waltz);
+    expect(times(clickGrid(waltz.slice(0, 3), 2))).toEqual([0, 0.5, 1, 1.5, 2]);
+    expect(clickGrid(beats, 2).filter((beat) => beat.first)).toHaveLength(10);
+    expect(times(clickGrid(beatsAt(1, 0, 5).map((t) => ({ t, first: false })), 0.5))).toEqual([0, 2, 4]);
+  });
+
+  it("clicks twice as far apart at half speed", () => {
+    const segment = { output: 100, input: 1, rate: 0.5, loop: null };
+    expect(times(clicksBetween(segment, beats, 100, 103))).toEqual([100, 101, 102]);
+    expect(clicksBetween(segment, beats, 101.5, 102.5)).toEqual([{ t: 102, first: true }]);
+  });
+
+  it("starts the loop's clicks again on every pass", () => {
+    const segment = { output: 10, input: 3, rate: 1, loop: { start: 2, end: 4 } };
+    const clicks = clicksBetween(segment, beats, 10, 15);
+    expect(times(clicks)).toEqual([10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5]);
+    expect(times(clicks.filter((click) => click.first))).toEqual([11, 13]);
+  });
+
+  it("gives every click once, however the time is cut up", () => {
+    for (const loop of [null, { start: 2.2, end: 5.1 }]) {
+      const segment = { output: 7, input: 2.5, rate: 0.7, loop };
+      const pieces = [];
+      for (let i = 0; i < 100; i += 1) pieces.push(...clicksBetween(segment, beats, 7 + i * 0.13, 7 + (i + 1) * 0.13));
+      expect(times(pieces)).toEqual(times(clicksBetween(segment, beats, 7, 20)));
+      expect(pieces.length).toBeGreaterThan(15);
+    }
   });
 });

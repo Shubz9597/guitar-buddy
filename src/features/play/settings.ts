@@ -14,11 +14,13 @@ export interface PlaySettings {
   volume: number;
   guitar: number;
   countIn: CountInMode;
+  /** Volume of the clicks during the song; 0 is off. */
+  metronome: number;
   songs: Record<string, SongPractice>;
 }
 
 export const DEFAULT_PRACTICE: SongPractice = { rate: 1, loop: null, beatFactor: 1 };
-export const DEFAULT_SETTINGS: PlaySettings = { volume: 0.8, guitar: 0, countIn: "start", songs: {} };
+export const DEFAULT_SETTINGS: PlaySettings = { volume: 0.8, guitar: 0, countIn: "start", metronome: 0, songs: {} };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -37,11 +39,12 @@ function sanitizePractice(value: unknown): SongPractice {
 
 export function sanitizeSettings(value: unknown): PlaySettings {
   if (!isObject(value)) return DEFAULT_SETTINGS;
-  const { volume, guitar, countIn, songs } = value;
+  const { volume, guitar, countIn, metronome, songs } = value;
   return {
     volume: level(volume, DEFAULT_SETTINGS.volume),
     guitar: level(guitar, DEFAULT_SETTINGS.guitar),
     countIn: countIn === "off" || countIn === "loop" ? countIn : "start",
+    metronome: level(metronome, DEFAULT_SETTINGS.metronome),
     songs: isObject(songs)
       ? Object.fromEntries(Object.entries(songs).map(([id, practice]) => [id, sanitizePractice(practice)]))
       : {},

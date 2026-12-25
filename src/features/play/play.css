@@ -87,7 +87,8 @@
   background: rgb(247 244 239 / 20%);
 }
 
-.play-guitar {
+.play-guitar,
+.play-metronome {
   --slider: var(--accent);
 }
 
@@ -263,7 +264,7 @@
 }
 
 .play-row--mix {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .play-row--loop {

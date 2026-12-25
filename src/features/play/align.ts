@@ -118,16 +118,27 @@ export function align(events: readonly TabEvent[], heardNotes: readonly Heard[],
 }
 
 /**
- * Drops matches that disagree with the ones around them: a tab and a recording drift apart slowly or jump once,
- * but single notes do not wander.
+ * Drops matches that disagree with the ones around them, and evens out the rest: a tab and a recording drift apart
+ * slowly or jump once, but single notes do not wander. Without this, clicks made from the tab would stumble.
  */
 function steady(anchors: { x: number; t: number }[]) {
+  const around = <T>(list: T[], i: number) => list.slice(Math.max(0, i - NEIGHBOURS), i + NEIGHBOURS + 1);
   const shifts = anchors.map(({ x, t }) => t - x);
   const kept = anchors.filter((_, i) => {
-    const near = shifts.slice(Math.max(0, i - NEIGHBOURS), i + NEIGHBOURS + 1).sort((a, b) => a - b);
+    const near = around(shifts, i).sort((a, b) => a - b);
     return Math.abs(shifts[i] - near[near.length >> 1]) <= MAX_STRAY;
   });
-  return kept.length >= 3 ? kept : anchors;
+  if (kept.length < 3) return anchors;
+  // Each match moves onto the straight line through its neighbours on the same side of any jump.
+  return kept.map((anchor, i) => {
+    const own = anchor.t - anchor.x;
+    const near = around(kept, i).filter(({ x, t }) => Math.abs(t - x - own) <= MAX_STRAY * 2);
+    const mx = near.reduce((sum, { x }) => sum + x, 0) / near.length;
+    const mt = near.reduce((sum, { t }) => sum + t, 0) / near.length;
+    const spread = near.reduce((sum, { x }) => sum + (x - mx) ** 2, 0);
+    const slope = spread > 0 ? near.reduce((sum, { x, t }) => sum + (x - mx) * (t - mt), 0) / spread : 1;
+    return { x: anchor.x, t: mt + slope * (anchor.x - mx) };
+  });
 }
 
 /** Between two found notes the time follows the tab; outside them it goes on at the tab's average speed. */

@@ -11,8 +11,17 @@ export interface FileTrack {
 
 const TICKS_PER_BEAT = 960;
 
-/** The guitar parts of a Guitar Pro (or MusicXML, Capella) file, with repeats written out and times in seconds. */
-export function readTabFile(data: Uint8Array | string): { title: string; tracks: FileTrack[] } {
+/** A beat in the file: its place in seconds, and whether it is the "1" of a bar. */
+export interface FileBeat {
+  x: number;
+  first: boolean;
+}
+
+/** Ticks between two beats as players count them: 6/8 and 12/8 go in groups of three. */
+const beatTicks = (count: number, unit: number) => ((TICKS_PER_BEAT * 4) / unit) * (unit >= 8 && count > 3 && count % 3 === 0 ? 3 : 1);
+
+/** The guitar parts and beats of a Guitar Pro (or MusicXML, Capella) file, with repeats written out and times in seconds. */
+export function readTabFile(data: Uint8Array | string): { title: string; tracks: FileTrack[]; beats: FileBeat[] } {
   const score = parseTab(data);
   const generator = new midi.MidiFileGenerator(score, new Settings(), new midi.AlphaSynthMidiFileHandler(new midi.MidiFile()));
   generator.generate();
@@ -31,6 +40,11 @@ export function readTabFile(data: Uint8Array | string): { title: string; tracks:
     const mark = marks.findLast((m) => m.tick <= at) ?? { tick: 0, seconds: 0, tempo };
     return mark.seconds + ((at - mark.tick) / TICKS_PER_BEAT) * (60 / mark.tempo);
   };
+
+  const beats = bars.flatMap(({ start, end, masterBar }) => {
+    const step = beatTicks(masterBar.timeSignatureNumerator, masterBar.timeSignatureDenominator);
+    return Array.from({ length: Math.ceil((end - start) / step) }, (_, i) => ({ x: secondsAt(start + i * step), first: i === 0 }));
+  });
 
   const tracks = score.tracks.flatMap((track) => {
     const staff = track.staves.find((s) => s.isStringed);
@@ -58,5 +72,5 @@ export function readTabFile(data: Uint8Array | string): { title: string; tracks:
       },
     ];
   });
-  return { title: score.title.trim(), tracks: tracks.filter((track) => track.events.length > 0) };
+  return { title: score.title.trim(), tracks: tracks.filter((track) => track.events.length > 0), beats };
 }

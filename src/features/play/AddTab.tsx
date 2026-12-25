@@ -30,12 +30,12 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
     setProblem(null);
     try {
       const { readTabFile } = await import("./tabFile");
-      const { title, tracks } = readTabFile(new Uint8Array(await file.arrayBuffer()));
+      const { title, tracks, beats } = readTabFile(new Uint8Array(await file.arrayBuffer()));
       if (tracks.length === 0) return setProblem(`${file.name} has no guitar in it.`);
       // Most files hold the whole song, whatever is looped right now.
       const length = Math.max(...tracks.map(({ events }) => events[events.length - 1].x - events[0].x));
       const fits = range !== null && length <= (range.end - range.start) * LOOP_SLACK;
-      onAdd({ name: title || file.name, timed: true, tracks, track: 0, range: fits ? range : null, shift: 0, show: "real" });
+      onAdd({ name: title || file.name, timed: true, tracks, beats, track: 0, range: fits ? range : null, shift: 0, show: "real" });
     } catch {
       setProblem(`${file.name} is not a tab this app can read. It opens Guitar Pro, MusicXML and Capella files.`);
     }
