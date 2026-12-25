@@ -39,6 +39,13 @@ src/features/timing/             Timing/Practice tool
   riff.ts                        riff count parsing ("1 & 2 & 3 e & a"), bar-by-bar scoring on a 16th grid, riffTempo, tapTempo
   useTimingSession.ts            session state: metronome, calibration, riff check, speed trainer
   Practice.tsx, RiffView.tsx     riff card, trainer card, presets, bar-by-bar view
+src/features/play/               Play Along tool (see "Play Along" below)
+  player.ts                      SongPlayer: backing + guitar in sync, live slowdown, loops, count-in
+  transport.ts, settings.ts      pure timing maths; per-song saved settings
+  PlayAlong.tsx, SongList.tsx, Player.tsx, Waveform.tsx
+electron/play-server.cjs         client for the song server; keeps finished songs in userData/play-songs
+server/play/                     the song server on the homeserver: server.py (stdlib HTTP + one-job queue),
+                                 separate.py (guitar removal + beats), run.sh, Dockerfile, test_server.py
 src/features/tone/               Tone tool: GLM research of a song's guitar tone -> plugin recipe
   research.ts                    tool-calling loop (search_web, read_page), facts checklist, follow-up round, fix runs
   recipe.ts, catalog.ts          recipe schema, owner's plugin catalog + PLUGIN_NOTES
@@ -56,7 +63,7 @@ server/testrun/                  Python test run (see "Next step"): run.py pipel
 server/requirements-testrun.txt  Python pins (torch 2.8 cu126, demucs 4.0.1, basic-pitch 0.4.0)
 ```
 
-Python tests: `python3 -m unittest discover -s server/testrun` (tabcore is stdlib-only, so any Python 3 works).
+Python tests: `python3 -m unittest discover -s server/testrun` and `python3 server/play/test_server.py` (both stdlib-only, so any Python 3 works).
 
 Model for tone research: Z.ai `glm-5.3-flash`, key in `.env` (`ZAI_API_KEY`, never commit it).
 
@@ -71,6 +78,18 @@ These override `docs/product-spec.md` where they differ.
 - **Dropped or later:** training our own model (the correction log is kept so the option stays open), lead/rhythm split, hammer-on/pull-off detection, most theory extras (keep key display + out-of-key flags).
 - **Ask the owner before adding any paid API or service.** Audio only from files the owner provides; no downloading from streaming sites.
 - **Tone uses the owner's NAM captures first** (Nov 27): when a capture of the documented amp is in their library, recipes load it in Gateway with a cab IR instead of an amp-sim stand-in. The owner's guitar is quiet into the Scarlett (DI peaks about -18 dBFS, `PLAYER_PEAK_DBFS` in research.ts), so captures need Gateway Input about +12 dB or they sound thin and clean. REAPER projects live in `Z:\Guitar Stuff\REAPER Projects\Tone Workbench\` (main one: Songs Practice).
+
+- **Play-along backing tracks come before tabs** (owner, 2026-12-25): tabs are not good enough yet and wait for more reference songs. The owner plays over the original song with its guitar removed, slowed down, and records with OBS. Instagram upload is only an idea: do not build it unasked.
+
+## Play Along (2026-12-25)
+
+- **Run it** (homeserver): `server/play/run.sh` builds the image, downloads and checks the weights if missing, and (re)starts the container `guitar-buddy-play` (comes back after a reboot). `run.sh stop`, `run.sh logs`. `server.py`/`separate.py` are mounted, not baked in: after changing them, run `run.sh` again.
+- **Network:** port 8790 on 127.0.0.1 and the Tailscale address only. Requests need the header `X-Guitar-Buddy: 1` and a known Host name (stops web pages from using it). There is no login: anyone on the owner's tailnet can use it.
+- **App side:** `http://homeserver:8790` by default; override with `GUITAR_BUDDY_SERVER` in the environment or `.env`. A song downloads once and then plays offline.
+- **Files:** songs come from the music folder (read-only) or are uploaded from the PC. Results are in `/srv/guitar-buddy/songs/<id>/` (`song.json`, `backing.flac`, `guitar.flac`).
+- **Model:** BS-RoFormer-SW (6 stems) through `bs-roformer-infer` (MIT, pinned commit). The licence of the weights is unknown: personal use only, never redistribute them. backing = original - guitar with one gain for both files, so backing + guitar is the original again.
+- **Player:** at 100% speed plain AudioBufferSources play (Signalsmith changes the waveform even at rate 1); below that, Signalsmith Stretch (`signalsmith-stretch`, MIT, AudioWorklet) stretches one 4-channel stream so backing and guitar stay in step. Its quirks: only one future scheduled change at a time (use `output`, not `outputTime`), one single buffer, and it needs `numberOfInputs: 1`.
+- **Models compared (Dec 2026)**, tab scores as found / real / string+fret: DeFormer small instead of Demucs gave CN 74/86/84, GC 82/78/69, SMO 55/82/51 against Demucs 79/72/83, 94/68/77, 56/82/54, at 18-55 min per clip on the 4 GB GPU. BS-RoFormer-SW stems gave CN 69/80/70, GC 79/75/67, SMO 60/80/52. So **Demucs stays for tabs, BS-RoFormer is for listening**: the owner preferred its sound.
 
 ## Server plan
 

@@ -1,0 +1,150 @@
+"""python3 -m unittest discover -s server/play   (stdlib only, no audio tools needed)"""
+
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+import server as s
+
+
+def fake_probe(path):
+    if path.read_bytes().startswith(b"bad"):
+        raise s.UserError("There is no audio in that file.")
+    return {"title": path.stem, "artist": "Band", "album": "", "duration": 3.0 if "short" in path.name else 200.0}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "music/Album").mkdir(parents=True)
+        (self.root / "music/Album/Song.flac").write_bytes(b"audio")
+        (self.root / "music/Album/cover.jpg").write_bytes(b"x")
+        (self.root / "secret.flac").write_bytes(b"secret")
+        self.runner = self.good_runner
+        self.lib = self.make()
+
+    def make(self):
+        return s.Library(self.root / "music", self.root / "songs", lambda song, p: self.runner(song, p), fake_probe)
+
+    def good_runner(self, song, progress):
+        progress(0.5)
+        self.assertEqual(self.lib.load(song["id"])["progress"], 0.5)
+        for name in s.STEMS:
+            (self.lib.folder(song["id"]) / name).write_bytes(name.encode())
+        return {"tempo": 120.0, "beats": [0.5, 1.0]}
+
+
+class LibraryTest(Base):
+    def test_job_from_request_to_ready(self):
+        song = self.lib.request("Album/Song.flac")
+        self.assertEqual(song["status"], "queued")
+        self.assertEqual(song["id"], self.lib.library()[0]["id"])
+        self.assertTrue(self.lib.run_next())
+        done = self.lib.load(song["id"])
+        self.assertEqual((done["status"], done["tempo"], done["beats"]), ("ready", 120.0, [0.5, 1.0]))
+        self.assertFalse(self.lib.run_next())
+        # Asking again does not redo finished work.
+        self.assertEqual(self.lib.request("Album/Song.flac")["status"], "ready")
+
+    def test_failure_is_kept_and_can_be_retried(self):
+        def broken(song, progress):
+            raise ValueError("secret detail")
+        self.runner = broken
+        sid = self.lib.request("Album/Song.flac")["id"]
+        self.lib.run_next()
+        failed = self.lib.load(sid)
+        self.assertEqual(failed["status"], "failed")
+        self.assertNotIn("secret", failed["error"])
+        self.runner = self.good_runner
+        self.assertEqual(self.lib.request("Album/Song.flac")["status"], "queued")
+        self.lib.run_next()
+        self.assertEqual(self.lib.load(sid)["status"], "ready")
+
+    def test_interrupted_job_restarts(self):
+        song = self.lib.request("Album/Song.flac")
+        self.lib.save({**song, "status": "working", "progress": 0.4})
+        self.assertEqual(self.make().load(song["id"])["status"], "queued")
+
+    def test_refuses_files_outside_the_folders(self):
+        for file in ("../secret.flac", str(self.root / "secret.flac"), "upload:../../secret.flac", "Album/cover.jpg", "no.flac"):
+            with self.assertRaises(s.UserError, msg=file):
+                self.lib.request(file)
+
+    def test_a_big_library_fills_in_over_several_calls(self):
+        (self.root / "music/Album/Two.flac").write_bytes(b"audio")
+        with mock.patch.object(s.time, "monotonic", side_effect=[0, 1, 5, 10, 11]):
+            self.assertEqual([i["title"] for i in self.lib.library()], ["Song"])
+            self.assertEqual([i["title"] for i in self.lib.library()], ["Song", "Two"])
+
+    def test_length_limits(self):
+        (self.root / "music/short.flac").write_bytes(b"audio")
+        with self.assertRaises(s.UserError):
+            self.lib.request("short.flac")
+
+    def test_names(self):
+        self.assertEqual(s.clean_upload_name("C:\\Music\\My Song.MP3"), "My Song.mp3")
+        self.assertEqual(s.clean_upload_name("../../x.flac"), "x.flac")
+        for bad in ("", ".mp3", "x.exe", "x"):
+            with self.assertRaises(s.UserError):
+                s.clean_upload_name(bad)
+        self.assertRegex(s.song_id("a", "Ünï / Söng!!"), s.SONG_ID)
+        self.assertRegex(s.song_id("a", "???"), s.SONG_ID)
+
+
+class HttpTest(Base):
+    def setUp(self):
+        super().setUp()
+        handler = type("H", (s.Handler,), {"library": self.lib, "allowed_hosts": {"127.0.0.1"}})
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.httpd.daemon_threads = True
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+
+    def call(self, method, path, body=None, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port, timeout=5)
+        conn.request(method, path, body, {"X-Guitar-Buddy": "1"} if headers is None else headers)
+        res = conn.getresponse()
+        data = res.read()
+        conn.close()
+        return res.status, json.loads(data) if res.headers["Content-Type"].startswith("application/json") else data
+
+    def test_whole_flow(self):
+        status, state = self.call("GET", "/api/state")
+        self.assertEqual((status, state["songs"], len(state["library"])), (200, [], 1))
+        status, song = self.call("POST", "/api/songs", json.dumps({"file": "Album/Song.flac"}))
+        self.assertEqual((status, song["status"]), (200, "queued"))
+        self.assertEqual(self.call("GET", f"/api/songs/{song['id']}/backing.flac")[0], 404)
+        self.lib.run_next()
+        self.assertEqual(self.call("GET", f"/api/songs/{song['id']}/backing.flac"), (200, b"backing.flac"))
+        self.assertEqual(self.call("GET", f"/api/songs/{song['id']}/song.json")[1]["beats"], [0.5, 1.0])
+        self.assertNotIn("beats", self.call("GET", "/api/state")[1]["songs"][0])
+
+    def test_upload(self):
+        status, song = self.call("POST", "/api/uploads?name=My%20Song.mp3", b"audio" * 1000)
+        self.assertEqual((status, song["status"]), (200, "queued"))
+        self.assertEqual(self.lib.source(song["file"]).read_bytes(), b"audio" * 1000)
+        status, reply = self.call("POST", "/api/uploads?name=x.mp3", b"bad")
+        self.assertEqual((status, reply["error"]), (400, "There is no audio in that file."))
+        self.assertEqual(len(list(self.lib.uploads.iterdir())), 1)
+
+    def test_only_the_app_gets_in(self):
+        self.assertEqual(self.call("GET", "/api/state", headers={})[0], 403)
+        self.assertEqual(self.call("GET", "/api/state", headers={"X-Guitar-Buddy": "1", "Host": "evil.example"})[0], 403)
+
+    def test_bad_requests(self):
+        self.assertEqual(self.call("POST", "/api/songs", "[]")[0], 400)
+        self.assertEqual(self.call("POST", "/api/songs", json.dumps({"file": "../secret.flac"}))[0], 400)
+        self.assertEqual(self.call("GET", "/api/songs/../../secret.flac")[0], 404)
+        self.assertEqual(self.call("GET", "/nope")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

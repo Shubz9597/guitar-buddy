@@ -1,8 +1,19 @@
-// Exposes the tone-search bridge to the sandboxed page. Every call goes to a
+// Exposes the Play Along and tone-search bridges to the sandboxed page. Every call goes to a
 // handler in main.cjs; the page never sees the API key or raw file access.
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("guitarBuddy", {
+  play: {
+    state: () => ipcRenderer.invoke("play:state"),
+    prepare: (file) => ipcRenderer.invoke("play:prepare", file),
+    upload: () => ipcRenderer.invoke("play:upload"),
+    load: (id) => ipcRenderer.invoke("play:load", id),
+    onProgress: (callback) => {
+      const listener = (_event, id, progress) => callback(id, progress);
+      ipcRenderer.on("play:progress", listener);
+      return () => ipcRenderer.off("play:progress", listener);
+    },
+  },
   tone: {
     status: () => ipcRenderer.invoke("tone:status"),
     readPluginIni: () => ipcRenderer.invoke("tone:read-plugin-ini"),

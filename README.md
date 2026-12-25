@@ -15,6 +15,10 @@ What you get:
 - **On time**: the share of notes within ±20 ms, your average lean (early/late) and spread.
 - An editable click pattern (accents, mutes, beats per bar, click subdivision).
 
+## Play Along
+
+Play over the original song with its guitar taken out: slow it down to 50% at the same pitch, loop a section with a count-in, and bring the original guitar back with a slider. Desktop app only. The songs are prepared by a small server on a machine with an NVIDIA GPU (`server/play/run.sh`); the app finds it through `GUITAR_BUDDY_SERVER` in `.env` (default `http://homeserver:8790`).
+
 ## How detection works
 
 - An AudioWorklet analyses every sample on the audio clock (`src/audio/onset-detector.ts`). Attacks are found with log-spectral flux, then pinned to ~1 ms in the time domain, where the pick transient starts.

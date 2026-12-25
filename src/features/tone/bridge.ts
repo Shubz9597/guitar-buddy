@@ -2,6 +2,7 @@
 // browser (npm run dev) there is no bridge and the Tone screen says so.
 
 import type { RawLibrary } from "./library.ts";
+import type { PlayBridge } from "../play/bridge.ts";
 import type { ZaiPath } from "./research.ts";
 
 export interface SavedRecipe {
@@ -49,7 +50,7 @@ export interface ToneBridge {
 
 declare global {
   interface Window {
-    guitarBuddy?: { tone: ToneBridge };
+    guitarBuddy?: { tone: ToneBridge; play: PlayBridge };
   }
 }
 

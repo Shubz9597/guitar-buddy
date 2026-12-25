@@ -3,6 +3,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const { PlayServer, serverUrl, AUDIO_EXTENSIONS } = require("./play-server.cjs");
 const { scanLibrary } = require("./library-scan.cjs");
 
 function createWindow() {
@@ -48,11 +49,13 @@ async function libraryFolders() {
 const REPORTS = new Set(["last-build.txt", "last-probe.txt"]);
 const ZAI_PATHS = new Set(["/chat/completions", "/web_search"]);
 
-// Key from the environment, the project's .env (development) or
-// %APPDATA%/Guitar Buddy/.env (installed app). Never sent to the renderer.
+// The project's .env (development) and %APPDATA%/Guitar Buddy/.env (installed app).
+const envFiles = () => [path.join(__dirname, "..", ".env"), path.join(app.getPath("userData"), ".env")];
+
+// Key from the environment or a .env file. Never sent to the renderer.
 function zaiKey() {
   if (process.env.ZAI_API_KEY?.trim()) return process.env.ZAI_API_KEY.trim();
-  for (const file of [path.join(__dirname, "..", ".env"), path.join(app.getPath("userData"), ".env")]) {
+  for (const file of envFiles()) {
     try {
       const match = /^ZAI_API_KEY=(.*)$/m.exec(fs.readFileSync(file, "utf8"));
       if (match?.[1].trim()) return match[1].trim();
@@ -303,6 +306,31 @@ function registerToneIpc() {
   });
 }
 
+// ---------- Play Along: songs without their guitar, made on the homeserver ----------
+
+function registerPlayIpc() {
+  const server = new PlayServer({
+    url: serverUrl(envFiles()),
+    cacheDir: path.join(app.getPath("userData"), "play-songs"),
+  });
+  ipcMain.handle("play:state", () => server.state());
+  ipcMain.handle("play:prepare", (_event, file) => server.prepare(String(file)));
+  ipcMain.handle("play:load", (event, id) =>
+    server.load(String(id), (progress) => {
+      if (!event.sender.isDestroyed()) event.sender.send("play:progress", String(id), progress);
+    }),
+  );
+  // Only files picked in this dialog are ever sent.
+  ipcMain.handle("play:upload", async (event) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Choose a song",
+      properties: ["openFile"],
+      filters: [{ name: "Audio", extensions: AUDIO_EXTENSIONS }],
+    });
+    return result.canceled || !result.filePaths[0] ? null : server.upload(result.filePaths[0]);
+  });
+}
+
 app.whenReady().then(() => {
   const allowedPermissions = new Set(["media", "speaker-selection"]);
 
@@ -323,6 +351,7 @@ app.whenReady().then(() => {
   });
 
   registerToneIpc();
+  registerPlayIpc();
   createWindow();
 
   app.on("activate", () => {

@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from "react";
 import { PickLogo } from "./components/icons";
+import { PlayAlong } from "./features/play/PlayAlong";
 import { TimingTrainer } from "./features/timing/TimingTrainer";
 import { ToneSearch } from "./features/tone/ToneSearch";
 
@@ -12,6 +13,7 @@ interface Tool {
 // Each practice tool is a self-contained feature; add new ones here.
 const TOOLS: Tool[] = [
   { id: "timing", name: "Timing", Component: TimingTrainer },
+  { id: "play", name: "Play Along", Component: PlayAlong },
   { id: "tone", name: "Tone", Component: ToneSearch },
 ];
 

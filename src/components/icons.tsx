@@ -22,6 +22,12 @@ export const StopIcon = (props: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const PauseIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...props}>
+    <path d="M9 6v12M15 6v12" strokeWidth={4} />
+  </svg>
+);
+
 export const MinusIcon = (props: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...props}>
     <path d="M5 12h14" />

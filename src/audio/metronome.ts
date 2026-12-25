@@ -41,9 +41,9 @@ const START_DELAY_S = 0.12;
 
 // Timers on the page are throttled when the window is hidden (for example
 // behind a DAW). A worker's timer is not, so it drives the scheduler.
-const TICKER_SOURCE = `let id;onmessage=(e)=>{clearInterval(id);if(e.data)id=setInterval(()=>postMessage(0),e.data)}`;
+export const TICKER_SOURCE = `let id;onmessage=(e)=>{clearInterval(id);if(e.data)id=setInterval(()=>postMessage(0),e.data)}`;
 
-function synthClick(context: AudioContext, frequency: number) {
+export function synthClick(context: AudioContext, frequency: number) {
   const rate = context.sampleRate;
   const length = Math.round(rate * 0.06);
   const buffer = context.createBuffer(1, length, rate);
