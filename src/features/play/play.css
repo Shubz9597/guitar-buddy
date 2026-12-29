@@ -153,10 +153,6 @@
   gap: 8px;
 }
 
-.play-tab__intro .button {
-  margin-top: 6px;
-}
-
 .play-tab__lane {
   display: block;
   width: 100%;
@@ -172,6 +168,11 @@
   border-radius: var(--radius-sm);
   background: var(--panel-sunken);
   overflow: hidden auto;
+}
+
+.play-sheet__hint {
+  margin-top: -6px;
+  font-size: 13px;
 }
 
 .play-sheet__page {
@@ -220,6 +221,19 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.play-tab__sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.play-tab__sources select {
+  width: auto;
+  max-width: 300px;
 }
 
 .play-tab__panel textarea {

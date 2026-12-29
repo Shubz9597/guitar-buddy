@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxesFor, cursorAt, indexAt, playingOf, stopsFor, type DrawnBeat } from "./sheet";
+import { barAround, boxesFor, cursorAt, indexAt, playingOf, stopsFor, type DrawnBeat } from "./sheet";
 
 // Two bars of two beats on the first row, one on the second; the second bar is played twice.
 const bar = (x: number, y: number) => ({ masterBarBounds: { visualBounds: { x, y, w: 100, h: 50 } } });
@@ -47,5 +47,13 @@ describe("following the song on the sheet", () => {
     expect(playingOf(played, "b1", 6)).toBe(2);
     expect(playingOf(played, "b1", 10)).toBe(4);
     expect(playingOf(played, "zz", 10)).toBe(-1);
+  });
+
+  it("finds the bar around a beat, one playing at a time", () => {
+    const goesOn = (beat: string, next: string) => beat[0] === next[0] && next > beat;
+    expect(barAround(played, 1, goesOn)).toEqual({ from: 0, to: 1 });
+    expect(barAround(played, 2, goesOn)).toEqual({ from: 2, to: 3 });
+    expect(barAround(played, 5, goesOn)).toEqual({ from: 4, to: 5 });
+    expect(barAround(played, 7, goesOn)).toEqual({ from: 7, to: 7 });
   });
 });

@@ -79,6 +79,15 @@ export function boxesFor(stops: readonly Stop[], { start, end }: Loop): Box[] {
   return boxes;
 }
 
+/** First and last beat of the bar around beat `i`; `goesOn` says whether two beats in a row are in the same playing of a bar. */
+export function barAround<B>(played: readonly PlayedBeat<B>[], i: number, goesOn: (beat: B, next: B) => boolean): { from: number; to: number } {
+  let from = i;
+  let to = i;
+  while (from > 0 && goesOn(played[from - 1].beat, played[from].beat)) from -= 1;
+  while (to < played.length - 1 && goesOn(played[to].beat, played[to + 1].beat)) to += 1;
+  return { from, to };
+}
+
 /** Which playing of a beat was meant: the one nearest to where the song is now. */
 export function playingOf<B>(played: readonly PlayedBeat<B>[], beat: B, now: number): number {
   let best = -1;

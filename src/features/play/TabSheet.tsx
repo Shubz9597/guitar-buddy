@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createSheetApi, showTrack, type AlphaTabApi, type Score } from "../tabs/engine";
 import { parseTab } from "../tabs/score";
 import type { SongPlayer } from "./player";
-import { boxesFor, cursorAt, playingOf, stopsFor } from "./sheet";
+import { barAround, boxesFor, cursorAt, playingOf, stopsFor } from "./sheet";
 import { playedBeats } from "./tabFile";
 import type { Loop } from "./transport";
 
 /** Space above the row that is playing. */
 const ABOVE = 14;
+/** A second press this soon and this close is a double click, even when the page moved in between. */
+const AGAIN_MS = 500;
+const AGAIN_PX = 6;
 
 /** A tab file drawn as sheet music, with a cursor that follows the recording. Mount it with key={song id}. */
 export default function TabSheet({
@@ -34,6 +37,7 @@ export default function TabSheet({
   // Counts the finished drawings: the places change with the part and the width of the window.
   const [drawn, setDrawn] = useState(0);
   const [failed, setFailed] = useState(false);
+  const pressRef = useRef({ time: -Infinity, x: 0, y: 0, at: -1 });
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
 
   useEffect(() => {
@@ -112,9 +116,14 @@ export default function TabSheet({
       <div
         className="play-sheet__page"
         role="img"
-        aria-label="Guitar tab, following the song. Click a note to go there, drag to loop."
+        aria-label="Guitar tab, following the song. Click a note to go there, drag to loop, or double-click a bar to loop it."
         onPointerDown={(event) => {
-          const at = event.button === 0 ? beatAt(event) : -1;
+          if (event.button !== 0) return;
+          const { timeStamp: time, clientX: x, clientY: y } = event;
+          const last = pressRef.current;
+          const again = time - last.time < AGAIN_MS && Math.hypot(x - last.x, y - last.y) < AGAIN_PX;
+          const at = again ? last.at : beatAt(event);
+          pressRef.current = { time, x, y, at };
           if (at < 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           setDrag({ from: at, to: at });
@@ -129,6 +138,11 @@ export default function TabSheet({
           setDrag(null);
           if (drag.from === drag.to) player.seek(played[drag.from].t);
           else onLoop(stretch(drag));
+        }}
+        onDoubleClick={() => {
+          const { at } = pressRef.current;
+          if (at < 0) return;
+          onLoop(stretch(barAround(played, at, (beat, next) => beat !== next && beat.voice.bar === next.voice.bar && next.playbackStart >= beat.playbackStart)));
         }}
         onPointerCancel={() => setDrag(null)}
       >

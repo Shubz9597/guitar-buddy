@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Control } from "../../components/controls";
-import { MinusIcon, PlusIcon, TrashIcon } from "../../components/icons";
+import { DownloadIcon, MinusIcon, PlusIcon, TrashIcon } from "../../components/icons";
 import { MarkList } from "../tabs/MarkList";
 import { marksById } from "../tabs/marks";
 import type { RealTab } from "./realTab";
@@ -11,11 +11,14 @@ const NUDGE_S = 0.05;
 export function RealTabFoot({
   tab,
   onChange,
+  onSave,
   onRemove,
   children,
 }: {
   tab: RealTab;
   onChange: (tab: RealTab) => void;
+  /** Only for tab files. */
+  onSave: () => void;
   onRemove: () => void;
   children?: ReactNode;
 }) {
@@ -55,6 +58,11 @@ export function RealTabFoot({
         </div>
         <div className="play-tab__actions">
           {children}
+          {tab.file && (
+            <button type="button" className="icon-button" aria-label="Save as Guitar Pro" title="Save as a Guitar Pro file" onClick={onSave}>
+              <DownloadIcon />
+            </button>
+          )}
           <button
             type="button"
             className="icon-button"

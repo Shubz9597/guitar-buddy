@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "../../components/controls";
+import { saveFile } from "../../lib/saveFile";
 import { cleanError } from "../tone/bridge";
 import { AddTab } from "./AddTab";
 import type { PlayBridge, PlaySong } from "./bridge";
+import { tabFromFile } from "./fileTab";
 import type { SongPlayer } from "./player";
 import { lineUp, placeBeats, placeRealTab, realTabs, type RealTab } from "./realTab";
 import { RealTabFoot } from "./RealTabFoot";
@@ -135,6 +137,53 @@ export function SongTabSection({
     void request({ goal: "listen", ...missing });
   }, [missing, canAsk, request]);
 
+  const keep = (next: RealTab) => {
+    setReal(next);
+    realTabs.put(next).catch(() => setProblem("The tab is open, but it could not be saved for next time."));
+  };
+
+  const [dropping, setDropping] = useState(false);
+  const addDropped = async (file: File) => {
+    if (real && !window.confirm(`Use ${file.name} instead of "${real.name}" for this song?`)) return;
+    setProblem(null);
+    try {
+      keep({ ...(await tabFromFile(file.name, new Uint8Array(await file.arrayBuffer()), loop)), id });
+      setPanel(null);
+    } catch (error) {
+      setProblem(cleanError(error));
+    }
+  };
+  const addDroppedRef = useRef(addDropped);
+  useEffect(() => {
+    addDroppedRef.current = addDropped;
+  });
+  // The whole page takes a tab file, not just this part of it.
+  useEffect(() => {
+    const over = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      setDropping(true);
+    };
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setDropping(false);
+    };
+    const drop = (event: DragEvent) => {
+      const file = event.dataTransfer?.files[0];
+      setDropping(false);
+      if (!file) return;
+      event.preventDefault();
+      void addDroppedRef.current(file);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   if (!tab) {
     return (
       <>
@@ -147,9 +196,14 @@ export function SongTabSection({
   const write = async (wanted: TabRequest) => {
     if (await request(wanted)) setPanel(null);
   };
-  const keep = (next: RealTab) => {
-    setReal(next);
-    realTabs.put(next).catch(() => setProblem("The tab is open, but it could not be saved for next time."));
+  const save = async ({ name, file }: RealTab) => {
+    setProblem(null);
+    try {
+      const { guitarProName, toGuitarPro } = await import("./guitarPro");
+      saveFile(guitarProName(name), toGuitarPro(file!));
+    } catch {
+      setProblem("This tab could not be saved as a Guitar Pro file.");
+    }
   };
   const remove = async () => {
     await realTabs.remove(id);
@@ -165,6 +219,7 @@ export function SongTabSection({
 
   return (
     <section className="play-tab" aria-label="Tab">
+      {dropping && <div className="tab-drop">Drop the tab to use it for this song</div>}
       {real && written && (
         <Segmented label="Which tab" value={real.show} options={SOURCES} onChange={(show) => keep({ ...real, show })} />
       )}
@@ -172,6 +227,7 @@ export function SongTabSection({
       {sheet ? (
         <Suspense fallback={<div className="play-sheet" />}>
           <TabSheet player={player} file={sheet.file} track={sheet.track} songTime={songTime} loop={loop} onLoop={onLoop} />
+          <p className="muted play-sheet__hint">Click a note to go there. Drag over notes to loop them, or double-click a bar.</p>
         </Suspense>
       ) : (
         lane && <TabLane player={player} parts={lane} beats={beats} loop={loop} rate={rate} />
@@ -205,7 +261,7 @@ export function SongTabSection({
               )}
             </div>
           )}
-          <RealTabFoot tab={real} onChange={keep} onRemove={() => void remove()}>
+          <RealTabFoot tab={real} onChange={keep} onSave={() => void save(real)} onRemove={() => void remove()}>
             {!written && !busy && !tab.offline && (
               <button type="button" className="button" aria-expanded={panel === "write"} onClick={() => toggle("write")}>
                 Write one by listening

@@ -1,9 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderIcon } from "../../components/icons";
 import { openLink } from "../../lib/links";
 import { TAB_EXTENSIONS } from "../tabs/extensions";
 import { songsterrUrl } from "../tabs/settings";
+import { listTabs, loadTab, type TabInfo } from "../tabs/store";
+import { cleanError } from "../tone/bridge";
 import type { PlaySong } from "./bridge";
+import { likelyFirst, tabFromFile } from "./fileTab";
 import type { RealTab } from "./realTab";
 import { TUNINGS } from "./tab";
 import { parseTextTab, tuningOf } from "./textTab";
@@ -11,8 +14,6 @@ import { formatTime, type Loop } from "./transport";
 import { TuningSelect } from "./TuningSelect";
 
 const MIN_NOTES = 4;
-/** How much longer than the loop a file may be and still be a tab of just the loop. */
-const LOOP_SLACK = 1.25;
 const ultimateGuitarUrl = (query: string) => `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(query)}`;
 
 /** Adds a real tab to the song: a tab file, or text copied from a tab site. */
@@ -20,27 +21,38 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const [onlyLoop, setOnlyLoop] = useState(true);
+  const [saved, setSaved] = useState<TabInfo[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const tuning = chosen ?? tuningOf(text) ?? "standard";
   const query = `${song.artist} ${song.title}`.trim();
   const range = loop && onlyLoop ? loop : null;
 
-  const addFile = async (file: File) => {
+  const add = async (name: string, data: Uint8Array) => {
     setProblem(null);
     try {
-      const { readTabFile } = await import("./tabFile");
-      const data = new Uint8Array(await file.arrayBuffer());
-      const { title, tracks, beats } = readTabFile(data);
-      if (tracks.length === 0) return setProblem(`${file.name} has no guitar in it.`);
-      // Most files hold the whole song, whatever is looped right now.
-      const length = Math.max(...tracks.map(({ events }) => events[events.length - 1].x - events[0].x));
-      const fits = range !== null && length <= (range.end - range.start) * LOOP_SLACK;
-      onAdd({ name: title || file.name, timed: true, file: data, tracks, beats, track: 0, range: fits ? range : null, shift: 0, show: "real" });
-    } catch {
-      setProblem(`${file.name} is not a tab this app can read. It opens Guitar Pro, MusicXML and Capella files.`);
+      onAdd(await tabFromFile(name, data, range));
+    } catch (error) {
+      setProblem(cleanError(error));
     }
   };
+
+  const addSaved = async (id: string) => {
+    const tab = await loadTab(id).catch(() => undefined);
+    if (tab) await add(tab.fileName, tab.data);
+    else setProblem("That tab could not be opened.");
+  };
+
+  useEffect(() => {
+    let active = true;
+    listTabs().then(
+      (tabs) => active && setSaved(tabs),
+      () => {}, // the other ways to add a tab still work
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const addText = () => {
     const { strings } = TUNINGS.find((option) => option.value === tuning)!;
@@ -62,12 +74,26 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
           <button type="button" className="link" onClick={() => openLink(songsterrUrl(query))}>
             Songsterr
           </button>
-          . Open a Guitar Pro file you downloaded: it has the rhythm, so it lines up best. Or paste a text tab from the page; loop the part it is for first. Tabs stay on this PC.
+          . Open a Guitar Pro file you downloaded, or drop it anywhere on this page: it has the rhythm, so it lines up best. Or paste a text tab from the page; loop the part it is for first. Tabs stay on this PC.
         </p>
-        <button type="button" className="button" onClick={() => fileRef.current?.click()}>
-          <FolderIcon />
-          Open a tab file
-        </button>
+        <div className="play-tab__sources">
+          <button type="button" className="button" onClick={() => fileRef.current?.click()}>
+            <FolderIcon />
+            Open a tab file
+          </button>
+          {saved.length > 0 && (
+            <select aria-label="A tab from your Tabs page" value="" onChange={(event) => void addSaved(event.target.value)}>
+              <option value="" disabled>
+                Or one from your Tabs page…
+              </option>
+              {likelyFirst(saved, song).map((tab) => (
+                <option key={tab.id} value={tab.id}>
+                  {[tab.title, tab.artist].filter(Boolean).join(" · ")}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
       <textarea
         aria-label="Text tab"
@@ -95,7 +121,7 @@ export function AddTab({ song, loop, onAdd }: { song: PlaySong; loop: Loop | nul
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) void addFile(file);
+            if (file) void file.arrayBuffer().then((data) => add(file.name, new Uint8Array(data)));
           }}
         />
       </div>
